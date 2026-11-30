@@ -161,11 +161,12 @@ export async function POST(
   if (!result.ok) {
     const error = backendError(result.data);
 
-    // W obecnym backendzie nieaktywne konto zwraca 403.
+    // Zachowujemy kod błędu z backendu (np. ACCOUNT_DEACTIVATED), a dla 403 bez kodu przyjmujemy EMAIL_NOT_VERIFIED.
     const code =
-      action === 'login' && result.status === 403
+      error.code ??
+      (action === 'login' && result.status === 403
         ? 'EMAIL_NOT_VERIFIED'
-        : error.code;
+        : undefined);
 
     return NextResponse.json(
       {
@@ -201,7 +202,7 @@ export async function POST(
     }
 
     const response = NextResponse.json(
-      { success: true },
+      { success: true, user: data.user ?? null },
       { headers: noStore }
     );
 

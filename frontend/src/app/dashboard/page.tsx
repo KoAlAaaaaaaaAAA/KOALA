@@ -44,7 +44,14 @@ export default function DashboardPage() {
         }
 
         const data = await response.json();
-        setTeacher(data.user ?? data);
+        const user = data.user ?? data;
+
+        if (user?.role === "ADMIN") {
+          router.replace("/admin");
+          return;
+        }
+
+        setTeacher(user);
       } catch (err) {
         setError(
           err instanceof Error

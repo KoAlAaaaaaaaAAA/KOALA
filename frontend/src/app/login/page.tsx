@@ -44,12 +44,14 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await loginTeacher({
+      const result = await loginTeacher({
         email: email.trim().toLowerCase(),
         password,
       });
 
-      router.replace('/dashboard');
+      const target =
+        result?.user?.role === 'ADMIN' ? '/admin' : '/dashboard';
+      router.replace(target);
       router.refresh();
     } catch (err) {
       if (
