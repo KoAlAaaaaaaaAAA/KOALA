@@ -1,10 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/logout-button";
-import s from "./admin.module.css";
+import styles from "./admin.module.css";
 
 type AdminUser = {
   id?: string;
@@ -14,43 +14,8 @@ type AdminUser = {
   role?: string;
 };
 
-type AdminTabId = "teams" | "teachers" | "schools";
-
-const ADMIN_TABS: Array<{
-  id: AdminTabId;
-  label: string;
-  description: string;
-}> = [
-  {
-    id: "teams",
-    label: "Drużyny",
-    description:
-      "Podgląd zarejestrowanych drużyn, kategorii wiekowych, liczby członków i statusów.",
-  },
-  {
-    id: "teachers",
-    label: "Nauczyciele",
-    description:
-      "Lista zarejestrowanych nauczycieli, statusów weryfikacji oraz przypisanych drużyn.",
-  },
-  {
-    id: "schools",
-    label: "Szkoły",
-    description:
-      "Zestawienie szkół biorących udział w konkursie wraz z liczbą nauczycieli i drużyn.",
-  },
-];
-
-function isAdminTabId(value: string | null): value is AdminTabId {
-  return value === "teams" || value === "teachers" || value === "schools";
-}
-
-function AdminPanelContent() {
+export default function AdminPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const tabParam = searchParams.get("tab");
-  const activeTab: AdminTabId = isAdminTabId(tabParam) ? tabParam : "teams";
 
   const [admin, setAdmin] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,7 +41,7 @@ function AdminPanelContent() {
           throw new Error(
             typeof errBody?.message === "string"
               ? errBody.message
-              : "Nie udało się zweryfikować sesji administratora.",
+              : "Nie udało się pobrać danych użytkownika.",
           );
         }
 
@@ -101,7 +66,7 @@ function AdminPanelContent() {
           setError(
             err instanceof Error
               ? err.message
-              : "Wystąpił błąd podczas ładowania panelu administratora.",
+              : "Wystąpił błąd podczas pobierania danych.",
           );
         }
       } finally {
@@ -118,114 +83,90 @@ function AdminPanelContent() {
     };
   }, [router]);
 
-  function handleSelectTab(tabId: AdminTabId) {
-    if (tabId === activeTab) return;
-    router.replace(`/admin?tab=${tabId}`, { scroll: false });
-  }
-
   if (loading) {
     return (
-      <main className={s.loading}>Ładowanie panelu administratora...</main>
+      <main className={styles.loading}>
+        Ładowanie panelu administratora...
+      </main>
     );
   }
-
-  if (!admin) {
-    return (
-      <div className={s.page}>
-        <main className={s.main}>
-          {error && (
-            <div role="alert" className={s.error}>
-              {error}
-            </div>
-          )}
-        </main>
-      </div>
-    );
-  }
-
-  const currentTab =
-    ADMIN_TABS.find((tab) => tab.id === activeTab) ?? ADMIN_TABS[0];
-  const displayName =
-    `${admin.firstName ?? ""} ${admin.lastName ?? ""}`.trim() || admin.email;
 
   return (
-    <div className={s.page}>
-      <header className={s.topbar}>
-        <div className={s.brandGroup}>
-          <Link href="/admin" className={s.logo}>
-            KOALA
-          </Link>
-          <span className={s.badge}>Panel administratora</span>
-        </div>
+    <div className={styles.page}>
+      <header className={styles.navbar}>
+        <Link href="/admin" className={styles.logo}>
+          KOALA
+        </Link>
 
-        <nav
-          className={s.tabs}
-          role="tablist"
-          aria-label="Sekcje panelu administratora"
-        >
-          {ADMIN_TABS.map((tab) => {
-            const selected = tab.id === activeTab;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                id={`admin-tab-${tab.id}`}
-                aria-selected={selected}
-                aria-controls={`admin-tabpanel-${tab.id}`}
-                className={selected ? `${s.tab} ${s.tabActive}` : s.tab}
-                onClick={() => handleSelectTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <span className={styles.appName}>
+          Konkurs matematyczno-informatyczny
+        </span>
+
+        <nav className={styles.navLinks} aria-label="Nawigacja administratora">
+          <Link
+            href="/admin"
+            className={`${styles.navTab} ${styles.navTabActive}`}
+            aria-current="page"
+          >
+            Panel administratora
+          </Link>
         </nav>
 
-        <div className={s.navRight}>
-          <span className={s.userName}>{displayName}</span>
-          <LogoutButton className={s.logoutButton} onError={setError} />
+        <div className={styles.navRight}>
+          {admin && (
+            <span className={styles.userName}>
+              {`${admin.firstName ?? ""} ${admin.lastName ?? ""}`.trim() ||
+                admin.email}
+            </span>
+          )}
+
+          <LogoutButton
+            className={styles.logoutButton}
+            onError={setError}
+          />
         </div>
       </header>
 
-      <main className={s.main}>
-        <div className={s.header}>
-          <p className={s.eyebrow}>Administracja konkursu</p>
-          <h1 className={s.title}>Centralny podgląd uczestników</h1>
-          <p className={s.subtitle}>
-            Monitoruj przebieg zapisów szkół, nauczycieli oraz drużyn w
-            konkursie KOALA.
-          </p>
-        </div>
+      <main className={styles.container}>
+        <p className={styles.sectionLabel}>Strefa administratora</p>
+
+        <h1 className={styles.title}>Panel administratora</h1>
+
+        <p className={styles.subtitle}>
+          Monitoruj przebieg zapisów i zarządzaj uczestnikami biorącymi udział
+          w konkursie KOALA.
+        </p>
 
         {error && (
-          <div role="alert" className={s.error}>
+          <div className={styles.error} role="alert">
             {error}
           </div>
         )}
 
-        <section
-          role="tabpanel"
-          id={`admin-tabpanel-${currentTab.id}`}
-          aria-labelledby={`admin-tab-${currentTab.id}`}
-          className={s.card}
-        >
-          <h2>{currentTab.label}</h2>
-          <p className={s.muted}>{currentTab.description}</p>
-        </section>
+        {admin && (
+          <section className={styles.card}>
+            <h2>Twoje konto</h2>
+
+            <div className={styles.userInfo}>
+              <p>
+                <strong>Imię i nazwisko:</strong>{" "}
+                {`${admin.firstName ?? ""} ${admin.lastName ?? ""}`.trim() ||
+                  "Brak danych"}
+              </p>
+
+              <p>
+                <strong>E-mail:</strong> {admin.email}
+              </p>
+
+              {admin.role && (
+                <p>
+                  <strong>Rola:</strong> {admin.role}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
       </main>
     </div>
-  );
-}
-
-export default function AdminPage() {
-  return (
-    <Suspense
-      fallback={
-        <main className={s.loading}>Ładowanie panelu administratora...</main>
-      }
-    >
-      <AdminPanelContent />
-    </Suspense>
   );
 }
