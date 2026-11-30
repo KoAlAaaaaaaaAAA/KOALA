@@ -61,3 +61,120 @@ export type StudentProfile = {
     }>;
   };
 };
+
+// --- Panel administratora ---
+
+export type Paginated<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+export type AccountStatus = "ACTIVE" | "UNVERIFIED" | "DEACTIVATED";
+
+export type TeamAccountStatus = "ACTIVE" | "DEACTIVATED";
+
+export type TeamStatus = "COMPLETE" | "INCOMPLETE" | "DEACTIVATED";
+
+export type AdminCategory = {
+  id: string;
+  name: string;
+  minMembers: number;
+  maxMembers: number;
+  teamsCount: number;
+};
+
+export type AdminSchoolRow = {
+  schoolName: string;
+  schoolCity: string;
+  teachersCount: number;
+  teamsCount: number;
+  studentsCount: number;
+};
+
+export type AdminTeacherTeam = {
+  id: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+  studentsCount: number;
+};
+
+export type AdminTeacherRow = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  schoolName: string;
+  schoolCity: string;
+  status: AccountStatus;
+  emailVerifiedAt: string | null;
+  deactivatedAt: string | null;
+  deactivationReason: string | null;
+  createdAt: string;
+  teamsCount: number;
+  studentsCount: number;
+  teams: AdminTeacherTeam[];
+};
+
+export type AdminTeamStudent = {
+  id: string;
+  firstName: string;
+  login: string;
+  status: AccountStatus;
+  mustChangePassword: boolean;
+};
+
+export type AdminTeamRow = {
+  id: string;
+  name: string;
+  category: {
+    id: string;
+    name: string;
+    minMembers: number;
+    maxMembers: number;
+  };
+  studentsCount: number;
+  status: TeamStatus;
+  teacher: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string | null;
+    schoolName: string;
+    schoolCity: string;
+    status: AccountStatus;
+  };
+  students: AdminTeamStudent[];
+  createdAt: string;
+};
+
+export type AdminUserDetails = {
+  id: string;
+  role: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  login: string | null;
+  status: AccountStatus;
+  mustChangePassword: boolean;
+  emailVerifiedAt: string | null;
+  deactivatedAt: string | null;
+  deactivationReason: string | null;
+  createdAt: string;
+  school: { name: string; city: string } | null;
+  teams: AdminTeacherTeam[];
+  team: {
+    id: string;
+    name: string;
+    categoryName: string;
+    teacher: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      email: string | null;
+    };
+  } | null;
+};
