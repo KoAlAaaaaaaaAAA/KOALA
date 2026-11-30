@@ -32,34 +32,6 @@
   color: #617068;
 }
 
-.navLinks {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-left: 16px;
-}
-
-.navTab {
-  padding: 8px 14px;
-  border-radius: 9px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #617068;
-  text-decoration: none;
-  transition: background 0.2s ease, color 0.2s ease;
-}
-
-.navTab:hover {
-  background: #e7e9f5;
-  color: #718bd0;
-  text-decoration: none;
-}
-
-.navTabActive {
-  background: #e7e9f5;
-  color: #718bd0;
-}
-
 .navRight {
   margin-left: auto;
   display: flex;
@@ -186,10 +158,6 @@
   .appName,
   .userName {
     display: none;
-  }
-
-  .navLinks {
-    margin-left: 0;
   }
 
   .navRight {

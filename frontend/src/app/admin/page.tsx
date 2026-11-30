@@ -102,16 +102,6 @@ export default function AdminPage() {
           Konkurs matematyczno-informatyczny
         </span>
 
-        <nav className={styles.navLinks} aria-label="Nawigacja administratora">
-          <Link
-            href="/admin"
-            className={`${styles.navTab} ${styles.navTabActive}`}
-            aria-current="page"
-          >
-            Panel administratora
-          </Link>
-        </nav>
-
         <div className={styles.navRight}>
           {admin && (
             <span className={styles.userName}>
