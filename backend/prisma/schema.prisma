@@ -46,6 +46,11 @@ model User {
   emailVerifiedAt    DateTime? @map("email_verified_at")
   /// Akceptacja regulaminu i informacji o przetwarzaniu danych (FR-07, RODO).
   termsAcceptedAt    DateTime? @map("terms_accepted_at")
+  /// Ręczna dezaktywacja przez administratora (KOALA-15, KOALA-91), np. za
+  /// naruszenie regulaminu. Ustawione – logowanie i tokeny przestają działać.
+  deactivatedAt      DateTime? @map("deactivated_at")
+  /// Powód dezaktywacji podany przez administratora (opcjonalny).
+  deactivationReason String?   @map("deactivation_reason")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 

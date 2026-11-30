@@ -55,7 +55,9 @@ export class PasswordResetService {
     const user = identifier.includes('@')
       ? await this.users.findByEmail(identifier)
       : await this.users.findByLogin(identifier);
-    if (!user) return;
+    // Konto dezaktywowane przez administratora (KOALA-91) – bez linku,
+    // a odpowiedź API pozostaje taka sama jak zawsze.
+    if (!user || user.deactivatedAt) return;
 
     const recipient = await this.recipientFor(user);
     if (!recipient) return;
@@ -182,7 +184,12 @@ export class PasswordResetService {
       where: { tokenHash: sha256(token) },
       include: { user: true },
     });
-    if (!record || record.usedAt || record.expiresAt < new Date()) {
+    if (
+      !record ||
+      record.usedAt ||
+      record.expiresAt < new Date() ||
+      record.user.deactivatedAt
+    ) {
       throw new InvalidResetLinkException();
     }
     return { record, user: record.user };

@@ -39,6 +39,13 @@ Bez `RESEND_API_KEY` e-maile nie są wysyłane, tylko wypisywane w logach serwer
 | `POST /api/auth/password-reset/request` | `{ login }` – e-mail nauczyciela albo login ucznia; link idzie na e-mail konta, a dla ucznia do opiekuna drużyny |
 | `POST /api/auth/password-reset/verify` | `{ token }` z linku, zwraca `kind` (`OWN`/`STUDENT`), imię i login |
 | `POST /api/auth/password-reset/confirm` | `{ token, newPassword }`; hasło nadane uczniowi przez opiekuna jest jednorazowe |
+| `GET /api/admin/categories` | Kategorie wiekowe z liczbą drużyn (ADMIN) |
+| `GET /api/admin/schools` | Lista szkół z liczbą nauczycieli, drużyn i uczniów (`page`, `pageSize`, `search`; ADMIN) |
+| `GET /api/admin/teachers` | Lista nauczycieli z filtrami (`status`, `categoryId`, `schoolName`, `schoolCity`, `search`, `sort`, paginacja; ADMIN) |
+| `GET /api/admin/teams` | Lista drużyn z opiekunem, składem i statusem (`categoryId`, `teacherId`, `status`, `search`, `sort`, paginacja; ADMIN) |
+| `GET /api/admin/users/:id` | Szczegóły konta użytkownika (ADMIN) |
+| `POST /api/admin/users/:id/deactivate` | `{ reason? }` – ręczna dezaktywacja konta (ADMIN) |
+| `POST /api/admin/users/:id/reactivate` | Przywrócenie dezaktywowanego konta (ADMIN) |
 
 Uczeń z hasłem jednorazowym (`mustChangePassword: true`) dostaje token, który działa tylko na zmianę hasła (i `/api/auth/me`); inne endpointy zwracają 403 z `code: "PASSWORD_CHANGE_REQUIRED"`. Role sprawdza `@Roles(...)` razem z `JwtAuthGuard`.
 
@@ -59,6 +66,7 @@ Link w e-mailu prowadzi do strony frontendu (`EMAIL_VERIFICATION_URL?token=...`)
 | `npm run prisma:migrate` | Nowa migracja / zastosowanie migracji w dev |
 | `npm run prisma:deploy` | Zastosowanie migracji na produkcji |
 | `npm run seed:demo -- --teacher-email adres` | Dane do pokazu: nauczyciel, drużyna i uczniowie `ola.demo`/`bartek.demo`/`kuba.demo` (hasło `Start2026!`) |
+| `npm run seed:admin -- --email adres --password haslo` | Zakłada lub aktualizuje konto administratora (rola `ADMIN`) |
 | `npm run mail:sample -- --to adres` | Wysyła przykładowe e-maile resetu hasła przez Resend i zapisuje podgląd w `mail-preview/` |
 
 ## Struktura
@@ -71,6 +79,7 @@ src/users/         dostęp do użytkowników (UsersService)
 src/auth/          rejestracja, logowanie JWT (nauczyciel i uczeń), weryfikacja e-mail, reset hasła, JwtAuthGuard + @Roles
 src/students/      profil ucznia (GET /api/students/me)
 src/teams/         drużyny nauczyciela, konta uczniów i limity składu (/api/teams)
+src/admin/         panel administratora: podgląd szkół/nauczycieli/drużyn i dezaktywacja kont (/api/admin)
 src/mail/          wysyłka przez Resend + szablony wiadomości
 test/              testy e2e (Resend zastąpiony atrapą)
 ```

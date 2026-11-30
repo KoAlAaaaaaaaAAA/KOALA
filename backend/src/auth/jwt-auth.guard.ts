@@ -9,6 +9,8 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import type { Role } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { AccountDeactivatedException } from './account-deactivated.exception.js';
 import type { AuthUser, JwtPayload } from './jwt-payload.js';
 import {
   ALLOW_PENDING_PASSWORD_CHANGE_KEY,
@@ -19,15 +21,16 @@ export type AuthenticatedRequest = Request & { user: AuthUser };
 
 /**
  * Wymaga nagłówka `Authorization: Bearer <token>` z ważnym tokenem JWT.
- * Sprawdza też role z `@Roles(...)` oraz blokuje konta, które muszą
- * najpierw zmienić hasło jednorazowe.
+ * Sprawdza też role z `@Roles(...)`, blokuje konta, które muszą
+ * najpierw zmienić hasło jednorazowe, oraz konta dezaktywowane.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly reflector: Reflector,
-  ) {}
+    private readonly prisma: PrismaService,
+  ) { }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -41,9 +44,27 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Token jest nieprawidłowy lub wygasł.');
     }
+
+    // Token jest bezstanowy, więc stan konta sprawdzamy w bazie: usunięte
+    // albo dezaktywowane przez administratora konto traci dostęp od razu,
+    // a nie dopiero po wygaśnięciu tokenu (KOALA-91).
+    const account = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { role: true, deactivatedAt: true },
+    });
+    if (!account) {
+      throw new UnauthorizedException(
+        'Sesja wygasła lub konto nie istnieje. Zaloguj się ponownie.',
+      );
+    }
+    if (account.deactivatedAt) {
+      throw new AccountDeactivatedException();
+    }
+
     request.user = {
       sub: payload.sub,
-      role: payload.role,
+      // Rola z bazy – zmiana roli przez administratora działa natychmiast.
+      role: account.role,
       email: payload.email ?? null,
       login: payload.login ?? null,
       ...(payload.pwdChange ? { pwdChange: true } : {}),
@@ -67,7 +88,7 @@ export class JwtAuthGuard implements CanActivate {
       ROLES_KEY,
       targets,
     );
-    if (roles?.length && !roles.includes(payload.role)) {
+    if (roles?.length && !roles.includes(account.role)) {
       throw new ForbiddenException('Brak uprawnień do tego zasobu.');
     }
     return true;

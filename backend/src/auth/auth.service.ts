@@ -13,6 +13,7 @@ import {
   UsersService,
 } from '../users/users.service.js';
 import { Role, type User } from '../generated/prisma/client.js';
+import { AccountDeactivatedException } from './account-deactivated.exception.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { ChangePasswordDto } from './dto/password.dto.js';
 import type { StudentLoginDto } from './dto/student-login.dto.js';
@@ -45,7 +46,7 @@ export class AuthService {
     private readonly users: UsersService,
     private readonly jwt: JwtService,
     private readonly emailVerification: EmailVerificationService,
-  ) {}
+  ) { }
 
   /** Rejestracja nauczyciela (KOALA-10). Konto czeka na weryfikację e-mail. */
   async registerTeacher(dto: RegisterTeacherDto): Promise<PublicUser> {
@@ -73,6 +74,10 @@ export class AuthService {
     if (!user) {
       throw new InvalidCredentialsException();
     }
+    // Dopiero po poprawnym haśle, żeby nie zdradzać stanu cudzych kont.
+    if (user.deactivatedAt) {
+      throw new AccountDeactivatedException();
+    }
     if (!user.emailVerifiedAt) {
       throw new ForbiddenException(
         'Konto nie jest aktywne. Potwierdź adres e-mail, klikając link z wiadomości.',
@@ -98,6 +103,9 @@ export class AuthService {
     );
     if (!user?.login) {
       throw new InvalidStudentCredentialsException();
+    }
+    if (user.deactivatedAt) {
+      throw new AccountDeactivatedException();
     }
     return {
       accessToken: await this.issueToken(user),
