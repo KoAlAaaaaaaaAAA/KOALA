@@ -302,6 +302,30 @@ describe('Panel administratora (e2e)', () => {
       expect(schoolsSearch.body.total).toBe(1);
       expect(schoolsSearch.body.items[0].schoolName).toBe('V Liceum');
     });
+
+    it('traktuje znaki % i _ jako literały we wszystkich wyszukiwarkach', async () => {
+      await seedParticipants();
+
+      for (const wildcard of ['%', '_']) {
+        const q = encodeURIComponent(wildcard);
+        const schools = await http()
+          .get(`/api/admin/schools?search=${q}`)
+          .set(auth(adminToken))
+          .expect(200);
+        const teachers = await http()
+          .get(`/api/admin/teachers?search=${q}`)
+          .set(auth(adminToken))
+          .expect(200);
+        const teams = await http()
+          .get(`/api/admin/teams?search=${q}`)
+          .set(auth(adminToken))
+          .expect(200);
+
+        expect(schools.body.total).toBe(0);
+        expect(teachers.body.total).toBe(0);
+        expect(teams.body.total).toBe(0);
+      }
+    });
   });
 
   describe('dezaktywacja i reaktywacja konta (KOALA-91)', () => {
@@ -365,6 +389,121 @@ describe('Panel administratora (e2e)', () => {
         .post('/api/auth/login')
         .send({ email: 'anna@sp1.pl', password: TEACHER_PASSWORD })
         .expect(200);
+    });
+
+    it('dezaktywacja nauczyciela blokuje jego uczniów, a reaktywacja zachowuje indywidualne blokady', async () => {
+      const { anna } = await seedParticipants();
+
+      // Zaloguj dwóch uczniów Anny (Ola i Bartek) i zmień im hasło jednorazowe.
+      const loginAndUnlock = async (login: string) => {
+        const loginRes = await http()
+          .post('/api/auth/student/login')
+          .send({ login, password: STUDENT_TEMP_PASSWORD })
+          .expect(200);
+        await http()
+          .post('/api/auth/student/change-password')
+          .set(auth(loginRes.body.accessToken))
+          .send({
+            currentPassword: STUDENT_TEMP_PASSWORD,
+            newPassword: 'NoweHaslo2026!',
+          })
+          .expect(204);
+        const unlocked = await http()
+          .post('/api/auth/student/login')
+          .send({ login, password: 'NoweHaslo2026!' })
+          .expect(200);
+        return {
+          id: unlocked.body.user.id as string,
+          token: unlocked.body.accessToken as string,
+        };
+      };
+
+      const ola = await loginAndUnlock('ola.a1');
+      const bartek = await loginAndUnlock('bartek.a2');
+
+      // Indywidualnie dezaktywujemy Bartka przed dezaktywacją nauczyciela.
+      await http()
+        .post(`/api/admin/users/${bartek.id}/deactivate`)
+        .set(auth(adminToken))
+        .send({ reason: 'Blokada indywidualna' })
+        .expect(200);
+
+      // Dezaktywacja nauczyciela blokuje aktywny token i logowanie Oli.
+      await http()
+        .post(`/api/admin/users/${anna.id}/deactivate`)
+        .set(auth(adminToken))
+        .send({})
+        .expect(200);
+
+      const blockedMe = await http()
+        .get('/api/students/me')
+        .set(auth(ola.token))
+        .expect(403);
+      expect(blockedMe.body.code).toBe('ACCOUNT_DEACTIVATED');
+
+      const blockedLogin = await http()
+        .post('/api/auth/student/login')
+        .send({ login: 'ola.a1', password: 'NoweHaslo2026!' })
+        .expect(403);
+      expect(blockedLogin.body.code).toBe('ACCOUNT_DEACTIVATED');
+
+      // Reaktywacja nauczyciela przywraca dostęp Oli, ale nie Bartkowi.
+      await http()
+        .post(`/api/admin/users/${anna.id}/reactivate`)
+        .set(auth(adminToken))
+        .expect(200);
+
+      await http().get('/api/students/me').set(auth(ola.token)).expect(200);
+      await http()
+        .post('/api/auth/student/login')
+        .send({ login: 'ola.a1', password: 'NoweHaslo2026!' })
+        .expect(200);
+
+      const stillBlocked = await http()
+        .post('/api/auth/student/login')
+        .send({ login: 'bartek.a2', password: 'NoweHaslo2026!' })
+        .expect(403);
+      expect(stillBlocked.body.code).toBe('ACCOUNT_DEACTIVATED');
+    });
+
+    it('zdezaktywowany uczeń nie liczy się do kompletności drużyny', async () => {
+      await seedParticipants();
+
+      const ola = await prisma.user.findUniqueOrThrow({
+        where: { login: 'ola.a1' },
+      });
+
+      // Przed dezaktywacją Alfa ma 3 aktywnych uczniów (minMembers = 3) -> COMPLETE.
+      const before = await http()
+        .get('/api/admin/teams?search=Alfa')
+        .set(auth(adminToken))
+        .expect(200);
+      expect(before.body.items[0].status).toBe('COMPLETE');
+
+      // Po dezaktywacji 1 ucznia zostaje 2 aktywnych -> INCOMPLETE.
+      await http()
+        .post(`/api/admin/users/${ola.id}/deactivate`)
+        .set(auth(adminToken))
+        .send({})
+        .expect(200);
+
+      const during = await http()
+        .get('/api/admin/teams?search=Alfa')
+        .set(auth(adminToken))
+        .expect(200);
+      expect(during.body.items[0].status).toBe('INCOMPLETE');
+
+      // Po reaktywacji znowu COMPLETE.
+      await http()
+        .post(`/api/admin/users/${ola.id}/reactivate`)
+        .set(auth(adminToken))
+        .expect(200);
+
+      const after = await http()
+        .get('/api/admin/teams?search=Alfa')
+        .set(auth(adminToken))
+        .expect(200);
+      expect(after.body.items[0].status).toBe('COMPLETE');
     });
 
     it('nie pozwala dezaktywować siebie ani innego administratora', async () => {

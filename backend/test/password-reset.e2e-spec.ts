@@ -116,4 +116,30 @@ describe('Reset hasła (e2e)', () => {
     await requestReset(teacherEmail).expect(202);
     await confirm(lastResetToken(teacherEmail), 'krotkie').expect(400);
   });
+
+  it('nie wysyła resetu hasła ucznia, gdy jego opiekun jest dezaktywowany', async () => {
+    await app.get(PrismaService).user.update({
+      where: { email: teacherEmail },
+      data: { deactivatedAt: new Date() },
+    });
+
+    await requestReset('ola.k7f3').expect(202);
+    expect(sentMails).toHaveLength(0);
+  });
+
+  it('odrzuca istniejący link resetu ucznia, gdy opiekun został dezaktywowany', async () => {
+    await requestReset('ola.k7f3').expect(202);
+    const token = lastResetToken(teacherEmail);
+
+    await app.get(PrismaService).user.update({
+      where: { email: teacherEmail },
+      data: { deactivatedAt: new Date() },
+    });
+
+    await http()
+      .post('/api/auth/password-reset/verify')
+      .send({ token })
+      .expect(400);
+    await confirm(token, 'Nadane2026x').expect(400);
+  });
 });

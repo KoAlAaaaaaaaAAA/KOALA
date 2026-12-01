@@ -40,7 +40,7 @@ async function handle(request: NextRequest, context: Context) {
   }
 
   const query = request.nextUrl.search;
-  return forwardToNest(request, `/admin/${path.join("/")}${query}`, token);
+  return forwardToNest(request, `/admin/${path.join("/")}${query}`, token, COOKIE_NAME);
 }
 
 export async function GET(request: NextRequest, context: Context) {

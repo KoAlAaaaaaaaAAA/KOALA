@@ -70,8 +70,11 @@ describe('Weryfikacja e-mail (e2e)', () => {
     expect(rows[0].tokenHash).not.toBe(token);
   });
 
-  it('ponowne wysłanie unieważnia stary link', async () => {
+  it('ponowne wysłanie unieważnia stary link po minięciu cooldownu', async () => {
     const oldToken = lastVerificationToken(email);
+    await app.get(PrismaService).emailVerificationToken.updateMany({
+      data: { createdAt: new Date(Date.now() - 61_000) },
+    });
     await http()
       .post('/api/auth/resend-verification')
       .send({ email })
@@ -80,6 +83,33 @@ describe('Weryfikacja e-mail (e2e)', () => {
     expect(newToken).not.toBe(oldToken);
     await verify(oldToken).expect(400);
     await verify(newToken).expect(200);
+  });
+
+  it('nie wysyła kolejnego linku weryfikacyjnego od razu (cooldown)', async () => {
+    await http()
+      .post('/api/auth/resend-verification')
+      .send({ email })
+      .expect(202);
+    expect(sentMails).toHaveLength(1);
+  });
+
+  it('nie weryfikuje ani nie wysyła linku dla dezaktywowanego konta', async () => {
+    const token = lastVerificationToken(email);
+    await app.get(PrismaService).emailVerificationToken.updateMany({
+      data: { createdAt: new Date(Date.now() - 61_000) },
+    });
+    await app.get(PrismaService).user.update({
+      where: { email },
+      data: { deactivatedAt: new Date() },
+    });
+
+    await http()
+      .post('/api/auth/resend-verification')
+      .send({ email })
+      .expect(202);
+    expect(sentMails).toHaveLength(1);
+
+    await verify(token).expect(400);
   });
 
   it('ponowne wysłanie nie zdradza, czy konto istnieje', async () => {

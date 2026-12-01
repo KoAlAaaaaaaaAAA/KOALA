@@ -96,7 +96,7 @@ export class AuthService {
    * Przy haśle jednorazowym token pozwala tylko na zmianę hasła.
    */
   async loginStudent(dto: StudentLoginDto): Promise<StudentLoginResult> {
-    const found = await this.users.findByLogin(dto.login);
+    const found = await this.users.findByLoginWithTeacher(dto.login);
     const user = await this.checkPassword(
       found?.role === Role.STUDENT ? found : null,
       dto.password,
@@ -104,7 +104,7 @@ export class AuthService {
     if (!user?.login) {
       throw new InvalidStudentCredentialsException();
     }
-    if (user.deactivatedAt) {
+    if (user.deactivatedAt || user.team?.teacher.deactivatedAt) {
       throw new AccountDeactivatedException();
     }
     return {
@@ -124,10 +124,10 @@ export class AuthService {
    * Sprawdza hasło. Gdy konta nie ma, i tak liczy skrót, żeby czas
    * odpowiedzi nie zdradzał, czy e-mail/login istnieje.
    */
-  private async checkPassword(
-    user: User | null,
+  private async checkPassword<T extends User>(
+    user: T | null,
     password: string,
-  ): Promise<User | null> {
+  ): Promise<T | null> {
     if (!user) {
       this.dummyHash ??= hashPassword('koala-dummy-password');
       await verifyPassword(await this.dummyHash, password);
@@ -180,8 +180,10 @@ export class AuthService {
   /** Ponowna wysyłka linku; odpowiedź nie zdradza, czy konto istnieje. */
   async resendVerification(email: string): Promise<void> {
     const user = await this.users.findByEmail(email);
-    if (user && !user.emailVerifiedAt) {
-      await this.emailVerification.sendVerificationEmail(user);
+    if (user && !user.emailVerifiedAt && !user.deactivatedAt) {
+      await this.emailVerification.sendVerificationEmail(user, {
+        enforceCooldown: true,
+      });
     }
   }
 

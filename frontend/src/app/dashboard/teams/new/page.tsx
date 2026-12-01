@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiJson } from "@/lib/koala-client";
+import { ApiError, apiJson } from "@/lib/koala-client";
 import type { TeamCategory, TeamSummary } from "@/lib/koala-types";
 import { LogoutButton } from "@/components/logout-button";
 import s from "@/app/management.module.css";
@@ -24,10 +24,21 @@ export default function NewTeamPage() {
         if (!Array.isArray(data)) throw new Error("Niepoprawna lista kategorii.");
         if (active) setCategories(data);
       })
-      .catch((err: Error) => { if (active) setError(err.message); })
+      .catch((err: Error) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        if (err instanceof ApiError && err.status === 403 && err.code === "ACCOUNT_DEACTIVATED") {
+          router.replace("/login?reason=deactivated");
+          return;
+        }
+        setError(err.message);
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [router]);
 
   return (
     <div className={s.page}>

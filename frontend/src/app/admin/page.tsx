@@ -118,6 +118,13 @@ export default function AdminPage() {
 
         if (!response.ok) {
           const errBody = await response.json().catch(() => null);
+          if (
+            response.status === 403 &&
+            errBody?.code === "ACCOUNT_DEACTIVATED"
+          ) {
+            router.replace("/login?reason=deactivated");
+            return;
+          }
           throw new Error(
             typeof errBody?.message === "string"
               ? errBody.message

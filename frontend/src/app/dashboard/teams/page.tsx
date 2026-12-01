@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiJson } from "@/lib/koala-client";
+import { useRouter } from "next/navigation";
+import { ApiError, apiJson } from "@/lib/koala-client";
 import type { TeamSummary } from "@/lib/koala-types";
 import { LogoutButton } from "@/components/logout-button";
 import s from "@/app/management.module.css";
 
 export default function TeamsPage() {
+  const router = useRouter();
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -19,10 +21,21 @@ export default function TeamsPage() {
         if (!Array.isArray(data)) throw new Error("Niepoprawny format listy drużyn.");
         if (active) setTeams(data);
       })
-      .catch((err: Error) => { if (active) setError(err.message); })
+      .catch((err: Error) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        if (err instanceof ApiError && err.status === 403 && err.code === "ACCOUNT_DEACTIVATED") {
+          router.replace("/login?reason=deactivated");
+          return;
+        }
+        setError(err.message);
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [router]);
 
   return (
     <div className={s.page}>

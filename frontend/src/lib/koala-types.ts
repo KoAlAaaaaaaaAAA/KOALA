@@ -59,7 +59,7 @@ export type StudentProfile = {
       id: string;
       firstName: string;
     }>;
-  };
+  } | null;
 };
 
 // --- Panel administratora ---

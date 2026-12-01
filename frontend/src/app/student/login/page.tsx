@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiJson } from "@/lib/koala-client";
 import s from "@/app/management.module.css";
+
+const DEACTIVATED_MESSAGE =
+  "Konto zostało dezaktywowane przez administratora. Skontaktuj się z organizatorem konkursu.";
 
 export default function StudentLoginPage() {
   const router = useRouter();
@@ -12,6 +15,13 @@ export default function StudentLoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reason") === "deactivated") {
+      setError(DEACTIVATED_MESSAGE);
+    }
+  }, []);
 
   return <div className={s.page}>
     <header className={s.nav}><Link href="/" className={s.logo}>KOALA</Link><span className={s.muted}>Konkurs matematyczno-informatyczny</span></header>

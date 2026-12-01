@@ -34,12 +34,16 @@ export async function GET(request: NextRequest) {
   }
 
   if (!result.ok) {
+    const error = backendError(result.data);
     const response = NextResponse.json(
-      backendError(result.data),
+      error,
       { status: result.status }
     );
 
-    if (result.status === 401) {
+    if (
+      result.status === 401 ||
+      (result.status === 403 && error.code === 'ACCOUNT_DEACTIVATED')
+    ) {
       response.cookies.set(COOKIE_NAME, '', {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',

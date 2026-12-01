@@ -46,20 +46,29 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     // Token jest bezstanowy, więc stan konta sprawdzamy w bazie: usunięte
-    // albo dezaktywowane przez administratora konto traci dostęp od razu,
-    // a nie dopiero po wygaśnięciu tokenu (KOALA-91).
+    // albo dezaktywowane przez administratora konto (lub opiekun ucznia)
+    // traci dostęp od razu, a nie dopiero po wygaśnięciu tokenu (KOALA-91).
     const account = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { role: true, deactivatedAt: true },
+      select: {
+        role: true,
+        deactivatedAt: true,
+        mustChangePassword: true,
+        team: { select: { teacher: { select: { deactivatedAt: true } } } },
+      },
     });
     if (!account) {
       throw new UnauthorizedException(
         'Sesja wygasła lub konto nie istnieje. Zaloguj się ponownie.',
       );
     }
-    if (account.deactivatedAt) {
+    if (account.deactivatedAt || account.team?.teacher.deactivatedAt) {
       throw new AccountDeactivatedException();
     }
+
+    const requiresPasswordChange = Boolean(
+      payload.pwdChange || account.mustChangePassword,
+    );
 
     request.user = {
       sub: payload.sub,
@@ -67,12 +76,12 @@ export class JwtAuthGuard implements CanActivate {
       role: account.role,
       email: payload.email ?? null,
       login: payload.login ?? null,
-      ...(payload.pwdChange ? { pwdChange: true } : {}),
+      ...(requiresPasswordChange ? { pwdChange: true } : {}),
     };
 
     const targets = [context.getHandler(), context.getClass()];
     if (
-      payload.pwdChange &&
+      requiresPasswordChange &&
       !this.reflector.getAllAndOverride<boolean>(
         ALLOW_PENDING_PASSWORD_CHANGE_KEY,
         targets,

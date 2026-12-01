@@ -25,7 +25,12 @@ async function handle(request: NextRequest, context: Context) {
     return NextResponse.json({ message: "Zaloguj się jako nauczyciel." }, { status: 401 });
   }
 
-  return forwardToNest(request, `/teams${path.length ? `/${path.join("/")}` : ""}`, token);
+  return forwardToNest(
+    request,
+    `/teams${path.length ? `/${path.join("/")}` : ""}`,
+    token,
+    "koala_access_token",
+  );
 }
 
 export async function GET(request: NextRequest, context: Context) {

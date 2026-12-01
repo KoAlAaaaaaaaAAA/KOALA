@@ -13,7 +13,7 @@ export async function GET(request: NextRequest, { params }: Context) {
   if (!token) {
     return NextResponse.json({ message: "Zaloguj się jako uczeń." }, { status: 401 });
   }
-  return forwardToNest(request, "/students/me", token);
+  return forwardToNest(request, "/students/me", token, COOKIE_NAME);
 }
 
 export async function POST(request: NextRequest, { params }: Context) {
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest, { params }: Context) {
     if (!token) {
       return NextResponse.json({ message: "Zaloguj się jako uczeń." }, { status: 401 });
     }
-    return forwardToNest(request, "/auth/student/change-password", token);
+    return forwardToNest(request, "/auth/student/change-password", token, COOKIE_NAME);
   }
 
   return NextResponse.json({ message: "Nieznany endpoint." }, { status: 404 });

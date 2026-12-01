@@ -9,6 +9,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const sha256 = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 
+/** Kolejny e-mail weryfikacyjny dla tego samego konta najwcześniej po tym czasie. */
+const RESEND_COOLDOWN_MS = 60_000;
+
 /** Weryfikacja adresu e-mail linkiem aktywacyjnym (KOALA-10, KOALA-77). */
 @Injectable()
 export class EmailVerificationService {
@@ -33,8 +36,21 @@ export class EmailVerificationService {
    * Błąd wysyłki jest logowany, ale nie przerywa rejestracji –
    * użytkownik może poprosić o ponowne wysłanie.
    */
-  async sendVerificationEmail(user: User): Promise<void> {
-    if (!user.email) return; // np. konto ucznia – nie ma czego weryfikować
+  async sendVerificationEmail(
+    user: User,
+    options: { enforceCooldown?: boolean } = {},
+  ): Promise<void> {
+    if (!user.email || user.deactivatedAt) return; // np. konto ucznia albo dezaktywowane
+    if (options.enforceCooldown) {
+      const recent = await this.prisma.emailVerificationToken.findFirst({
+        where: {
+          userId: user.id,
+          usedAt: null,
+          createdAt: { gt: new Date(Date.now() - RESEND_COOLDOWN_MS) },
+        },
+      });
+      if (recent) return;
+    }
     const { email } = user;
     const token = randomBytes(32).toString('base64url');
     await this.prisma.$transaction([
@@ -72,22 +88,38 @@ export class EmailVerificationService {
   async verify(token: string): Promise<void> {
     const record = await this.prisma.emailVerificationToken.findUnique({
       where: { tokenHash: sha256(token) },
+      include: { user: { select: { deactivatedAt: true } } },
     });
-    if (!record || record.usedAt || record.expiresAt < new Date()) {
+    if (
+      !record ||
+      record.usedAt ||
+      record.expiresAt < new Date() ||
+      record.user.deactivatedAt
+    ) {
       throw new BadRequestException(
         'Link weryfikacyjny jest nieprawidłowy lub wygasł. Poproś o nowy.',
       );
     }
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.emailVerificationToken.update({
-        where: { id: record.id },
+    await this.prisma.$transaction(async (tx) => {
+      // Warunek usedAt: null chroni przed dwukrotnym użyciem tego samego linku.
+      const used = await tx.emailVerificationToken.updateMany({
+        where: { id: record.id, usedAt: null },
         data: { usedAt: now },
-      }),
-      this.prisma.user.updateMany({
-        where: { id: record.userId, emailVerifiedAt: null },
+      });
+      if (used.count === 0) {
+        throw new BadRequestException(
+          'Link weryfikacyjny jest nieprawidłowy lub wygasł. Poproś o nowy.',
+        );
+      }
+      await tx.user.updateMany({
+        where: {
+          id: record.userId,
+          emailVerifiedAt: null,
+          deactivatedAt: null,
+        },
         data: { emailVerifiedAt: now },
-      }),
-    ]);
+      });
+    });
   }
 }

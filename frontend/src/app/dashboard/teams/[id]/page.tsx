@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { apiJson } from "@/lib/koala-client";
+import { ApiError, apiJson } from "@/lib/koala-client";
 import type { StudentCredentials, TeamDetails } from "@/lib/koala-types";
 import { LogoutButton } from "@/components/logout-button";
 import s from "@/app/management.module.css";
@@ -74,10 +74,21 @@ function TeamDetailsContent() {
     let active = true;
     apiJson<TeamDetails>(`/api/teams/${encodeURIComponent(id)}`)
       .then((data) => { if (active) setTeam(data); })
-      .catch((err: Error) => { if (active) setError(err.message); })
+      .catch((err: Error) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        if (err instanceof ApiError && err.status === 403 && err.code === "ACCOUNT_DEACTIVATED") {
+          router.replace("/login?reason=deactivated");
+          return;
+        }
+        setError(err.message);
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [id]);
+  }, [id, router]);
 
   const full = team !== null && team.students.length >= team.maxMembers;
 

@@ -30,8 +30,8 @@ export type AccountStatus = TeacherStatus;
 /**
  * Status drużyny w tabeli administratora (kolumna „Status” z KOALA-15):
  * - DEACTIVATED – konto opiekuna zostało dezaktywowane,
- * - INCOMPLETE – mniej uczniów niż minimum kategorii,
- * - COMPLETE – skład spełnia minimum kategorii.
+ * - INCOMPLETE – mniej aktywnych uczniów niż minimum kategorii,
+ * - COMPLETE – liczba aktywnych uczniów spełnia minimum kategorii.
  */
 export type TeamStatus = 'COMPLETE' | 'INCOMPLETE' | 'DEACTIVATED';
 
@@ -137,8 +137,11 @@ export interface AdminCategoryView {
 /** Najwyżej tyle słów z frazy wyszukiwania bierzemy pod uwagę. */
 const MAX_SEARCH_TERMS = 5;
 
+/** Zabezpiecza znaki specjalne wzorców LIKE/ILIKE (`%`, `_` i `\`). */
+const escapeLike = (term: string): string => term.replace(/[\\%_]/g, '\\$&');
+
 const insensitive = (value: string) => ({
-  contains: value,
+  contains: escapeLike(value),
   mode: 'insensitive' as const,
 });
 
@@ -233,7 +236,7 @@ export class AdminService {
   ): Promise<Paginated<AdminSchoolRow>> {
     const conditions = searchTerms(query.search).map((term) => {
       const pattern = likePattern(term);
-      return Prisma.sql`(tp.school_name ILIKE ${pattern} OR tp.school_city ILIKE ${pattern})`;
+      return Prisma.sql`(tp.school_name ILIKE ${pattern} ESCAPE '\\' OR tp.school_city ILIKE ${pattern} ESCAPE '\\')`;
     });
     const where = conditions.length
       ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
@@ -274,19 +277,24 @@ export class AdminService {
     if (query.categoryId) {
       and.push({ teamsAsTeacher: { some: { categoryId: query.categoryId } } });
     }
-    if (query.schoolName) {
-      and.push({
-        teacherProfile: {
-          schoolName: { equals: query.schoolName, mode: 'insensitive' },
-        },
-      });
-    }
-    if (query.schoolCity) {
-      and.push({
-        teacherProfile: {
-          schoolCity: { equals: query.schoolCity, mode: 'insensitive' },
-        },
-      });
+    if (query.schoolName || query.schoolCity) {
+      // Tak samo jak w listSchools normalizujemy wielkość liter i skrajne spacje.
+      const schoolConditions: Prisma.Sql[] = [];
+      if (query.schoolName) {
+        schoolConditions.push(
+          Prisma.sql`lower(btrim(tp.school_name)) = lower(btrim(${query.schoolName}))`,
+        );
+      }
+      if (query.schoolCity) {
+        schoolConditions.push(
+          Prisma.sql`lower(btrim(tp.school_city)) = lower(btrim(${query.schoolCity}))`,
+        );
+      }
+      const matched = await this.prisma.$queryRaw<Array<{ userId: string }>>`
+        SELECT tp.user_id AS "userId"
+        FROM teacher_profiles tp
+        WHERE ${Prisma.join(schoolConditions, ' AND ')}`;
+      and.push({ id: { in: matched.map((row) => row.userId) } });
     }
     for (const term of searchTerms(query.search)) {
       and.push({
@@ -472,8 +480,15 @@ export class AdminService {
       if (count === 0) {
         throw new ConflictException('Konto jest już dezaktywowane.');
       }
-      // Wysłane wcześniej linki resetu hasła przestają działać.
+      // Wysłane wcześniej linki resetu hasła (również dla uczniów tego opiekuna)
+      // oraz weryfikacji e-mail przestają działać.
       await tx.passwordResetToken.deleteMany({
+        where: {
+          usedAt: null,
+          OR: [{ userId }, { user: { team: { teacherId: userId } } }],
+        },
+      });
+      await tx.emailVerificationToken.deleteMany({
         where: { userId, usedAt: null },
       });
     });
@@ -520,7 +535,7 @@ function searchTerms(search?: string): string[] {
 
 /** Wzorzec ILIKE z zabezpieczonymi znakami specjalnymi `%`, `_` i `\`. */
 function likePattern(term: string): string {
-  return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+  return `%${escapeLike(term)}%`;
 }
 
 function pageWindow(query: PaginationQueryDto) {
@@ -608,6 +623,9 @@ function toTeamRow(
 ): AdminTeamRow {
   const teacherStatus = accountStatus({ ...team.teacher, role: Role.TEACHER });
   const studentsCount = team.students.length;
+  const activeStudentsCount = team.students.filter(
+    (student) => !student.deactivatedAt,
+  ).length;
   return {
     id: team.id,
     name: team.name,
@@ -616,7 +634,7 @@ function toTeamRow(
     status:
       teacherStatus === 'DEACTIVATED'
         ? 'DEACTIVATED'
-        : studentsCount < team.category.minMembers
+        : activeStudentsCount < team.category.minMembers
           ? 'INCOMPLETE'
           : 'COMPLETE',
     teacher: {

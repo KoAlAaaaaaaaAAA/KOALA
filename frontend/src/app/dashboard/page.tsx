@@ -21,11 +21,6 @@ export default function DashboardPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
 
-  console.log("CSS MODULE:", styles);
-  console.log("KLASA PAGE:", styles.page);
-  console.log("KLASA CARD:", styles.card);
-  console.log("TEST STYLE:", styles.testStyle);
-
   useEffect(() => {
     async function loadTeacher() {
       try {
@@ -40,7 +35,19 @@ export default function DashboardPage() {
         }
 
         if (!response.ok) {
-          throw new Error("Nie udało się pobrać danych użytkownika.");
+          const errBody = await response.json().catch(() => null);
+          if (
+            response.status === 403 &&
+            errBody?.code === "ACCOUNT_DEACTIVATED"
+          ) {
+            router.replace("/login?reason=deactivated");
+            return;
+          }
+          throw new Error(
+            typeof errBody?.message === "string"
+              ? errBody.message
+              : "Nie udało się pobrać danych użytkownika.",
+          );
         }
 
         const data = await response.json();
