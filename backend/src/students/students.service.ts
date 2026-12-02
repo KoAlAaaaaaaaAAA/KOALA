@@ -38,6 +38,7 @@ export class StudentsService {
             category: { select: { name: true } },
             teacher: { select: { teacherProfile: true } },
             students: {
+              where: { deactivatedAt: null },
               select: { id: true, firstName: true },
               orderBy: [{ firstName: 'asc' }, { createdAt: 'asc' }],
             },

@@ -2,10 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 
 // Komunikacja serwera Next.js z backendem NestJS
 
+function isAccountDeactivated(data: unknown): boolean {
+  return (
+    data !== null &&
+    typeof data === "object" &&
+    (data as Record<string, unknown>).code === "ACCOUNT_DEACTIVATED"
+  );
+}
+
 export async function forwardToNest(
   request: NextRequest,
   backendPath: string,
   token?: string,
+  authCookieName?: string,
 ): Promise<NextResponse> {
   const base = process.env.BACKEND_API_URL?.replace(/\/$/, "");
 
@@ -67,10 +76,20 @@ export async function forwardToNest(
       };
     }
 
-    return NextResponse.json(data, {
+    const nextResponse = NextResponse.json(data, {
       status: response.status,
       headers: { "Cache-Control": "no-store" },
     });
+
+    if (
+      authCookieName &&
+      (response.status === 401 ||
+        (response.status === 403 && isAccountDeactivated(data)))
+    ) {
+      nextResponse.cookies.delete(authCookieName);
+    }
+
+    return nextResponse;
   } catch {
     return NextResponse.json(
       {

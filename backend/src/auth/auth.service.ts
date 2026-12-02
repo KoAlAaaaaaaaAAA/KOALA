@@ -13,6 +13,7 @@ import {
   UsersService,
 } from '../users/users.service.js';
 import { Role, type User } from '../generated/prisma/client.js';
+import { AccountDeactivatedException } from './account-deactivated.exception.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { ChangePasswordDto } from './dto/password.dto.js';
 import type { StudentLoginDto } from './dto/student-login.dto.js';
@@ -45,7 +46,7 @@ export class AuthService {
     private readonly users: UsersService,
     private readonly jwt: JwtService,
     private readonly emailVerification: EmailVerificationService,
-  ) {}
+  ) { }
 
   /** Rejestracja nauczyciela (KOALA-10). Konto czeka na weryfikację e-mail. */
   async registerTeacher(dto: RegisterTeacherDto): Promise<PublicUser> {
@@ -73,6 +74,10 @@ export class AuthService {
     if (!user) {
       throw new InvalidCredentialsException();
     }
+    // Dopiero po poprawnym haśle, żeby nie zdradzać stanu cudzych kont.
+    if (user.deactivatedAt) {
+      throw new AccountDeactivatedException();
+    }
     if (!user.emailVerifiedAt) {
       throw new ForbiddenException(
         'Konto nie jest aktywne. Potwierdź adres e-mail, klikając link z wiadomości.',
@@ -91,13 +96,16 @@ export class AuthService {
    * Przy haśle jednorazowym token pozwala tylko na zmianę hasła.
    */
   async loginStudent(dto: StudentLoginDto): Promise<StudentLoginResult> {
-    const found = await this.users.findByLogin(dto.login);
+    const found = await this.users.findByLoginWithTeacher(dto.login);
     const user = await this.checkPassword(
       found?.role === Role.STUDENT ? found : null,
       dto.password,
     );
     if (!user?.login) {
       throw new InvalidStudentCredentialsException();
+    }
+    if (user.deactivatedAt || user.team?.teacher.deactivatedAt) {
+      throw new AccountDeactivatedException();
     }
     return {
       accessToken: await this.issueToken(user),
@@ -116,10 +124,10 @@ export class AuthService {
    * Sprawdza hasło. Gdy konta nie ma, i tak liczy skrót, żeby czas
    * odpowiedzi nie zdradzał, czy e-mail/login istnieje.
    */
-  private async checkPassword(
-    user: User | null,
+  private async checkPassword<T extends User>(
+    user: T | null,
     password: string,
-  ): Promise<User | null> {
+  ): Promise<T | null> {
     if (!user) {
       this.dummyHash ??= hashPassword('koala-dummy-password');
       await verifyPassword(await this.dummyHash, password);
@@ -172,8 +180,10 @@ export class AuthService {
   /** Ponowna wysyłka linku; odpowiedź nie zdradza, czy konto istnieje. */
   async resendVerification(email: string): Promise<void> {
     const user = await this.users.findByEmail(email);
-    if (user && !user.emailVerifiedAt) {
-      await this.emailVerification.sendVerificationEmail(user);
+    if (user && !user.emailVerifiedAt && !user.deactivatedAt) {
+      await this.emailVerification.sendVerificationEmail(user, {
+        enforceCooldown: true,
+      });
     }
   }
 

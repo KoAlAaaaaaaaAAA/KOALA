@@ -1,17 +1,17 @@
 # KOALA – Frontend
 
-Frontend aplikacji KOALA, stworzony w Next.js, React i TypeScript. Aplikacja umożliwia nauczycielom rejestrację, logowanie oraz weryfikację adresu e-mail.
+Frontend aplikacji konkursowej KOALA (KOmbinatoryka, Algorytmika i LOgika), stworzony w Next.js, React i TypeScript. Aplikacja obsługuje strefę nauczyciela (rejestracja, logowanie, zarządzanie drużynami i kontami uczniów), strefę ucznia oraz panel administratora.
 
-Frontend komunikuje się z backendem NestJS przez REST API.
+Frontend komunikuje się z backendem NestJS przez trasy proxy Next.js API (`/api/...`).
 
 ## Technologie
 
-- Next.js
-- React
+- Next.js 16 (App Router)
+- React 19
 - TypeScript
-- CSS
+- CSS Modules / globalny CSS
 - REST API
-- JWT
+- JWT (przechowywany w ciasteczkach `HttpOnly`)
 
 ## Uruchomienie
 
@@ -47,35 +47,57 @@ Do działania wymagany jest uruchomiony backend NestJS na porcie 3000.
 
 ## Funkcjonalności
 
-- **Rejestracja** (`/register`) – formularz rejestracji nauczyciela z walidacją danych.
-- **Logowanie** (`/login`) – logowanie za pomocą adresu e-mail i hasła.
-- **Weryfikacja e-mail** (`/weryfikacja-email`) – aktywacja konta za pomocą linku.
-- **Ponowna weryfikacja** – możliwość ponownego wysłania linku aktywacyjnego.
-- **Panel nauczyciela** (`/dashboard`) – wyświetlanie danych zalogowanego użytkownika.
-- **Wylogowanie** – zakończenie sesji użytkownika.
+### Konta i uwierzytelnianie
 
-Aplikacja obsługuje komunikaty błędów oraz uwierzytelnianie za pomocą JWT.
+- **Rejestracja nauczyciela** (`/register`) – formularz rejestracji z walidacją danych i akceptacją regulaminu / RODO.
+- **Logowanie nauczyciela i administratora** (`/login`) – logowanie e-mailem i hasłem z przekierowaniem odpowiednim dla roli (`/dashboard` lub `/admin`).
+- **Weryfikacja e-mail** (`/weryfikacja-email`) – aktywacja konta na podstawie tokenu z linku oraz możliwość ponownego wysłania wiadomości weryfikacyjnej.
+- **Reset hasła** (`/nie-pamietam-hasla`, `/reset-hasla`) – zgłoszenie prośby o link resetujący oraz ustawienie nowego hasła.
+- **Klauzula RODO** (`/rodo`) – strona z informacjami o przetwarzaniu danych osobowych.
+
+### Strefa nauczyciela
+
+- **Panel nauczyciela** (`/dashboard`) – dane zalogowanego opiekuna oraz szybki dostęp do drużyn.
+- **Zarządzanie drużynami** (`/dashboard/teams`, `/dashboard/teams/new`, `/dashboard/teams/[id]`) – tworzenie drużyn w kategoriach wiekowych, zmiana nazwy i usuwanie drużyny, dodawanie uczniów (z jednorazowym wyświetleniem loginu i hasła tymczasowego) oraz usuwanie uczniów.
+
+### Strefa ucznia
+
+- **Logowanie ucznia** (`/student/login`) – logowanie loginem nadanym przy dodaniu do drużyny.
+- **Ustawienie / zmiana / reset hasła** (`/student/set-password`, `/student/change-password`, `/student/reset-password`) – wymuszona zmiana hasła jednorazowego po pierwszym logowaniu oraz zmiana/reset hasła ucznia.
+- **Panel ucznia** (`/student/dashboard`) – podgląd własnej drużyny, szkoły, kategorii i członków.
+
+### Panel administratora (`/admin`)
+
+- **Widok tabeli i drzewa struktury uczestników** – zakładki:
+  - **Drużyny i składy** – tabela wszystkich zarejestrowanych drużyn (`Nazwa drużyny`, `Kategoria`, `Liczba członków`, `Przypisany Nauczyciel`, `Status`) z możliwością rozwinięcia składu drużyny (uczniów).
+  - **Nauczyciele i drużyny** – zbiórcza lista nauczycieli i przypisanych im drużyn z rozwijanym drzewem `Nauczyciel → Drużyny → Uczniowie`.
+  - **Szkoły** – zestawienie zgłoszonych szkół z liczbą nauczycieli, drużyn i uczniów oraz szybkim przejściem do nauczycieli danej szkoły.
+- **Filtry, wyszukiwarka i paginacja** – wyszukiwanie po nazwie drużyny, danych nauczyciela, szkole lub loginie/imieniu ucznia, filtrowanie po kategorii wiekowej i statusie, sortowanie oraz paginacja wyników.
+- **Szczegóły wybranego uczestnika i moderacja konta** – wysuwany panel szczegółów nauczyciela lub ucznia (`GET /api/admin/users/:id`) z opcją ręcznej dezaktywacji konta naruszającego regulamin (z opcjonalnym powodem) oraz jego przywrócenia.
 
 ## Integracja z backendem
 
-Frontend korzysta z następujących endpointów:
+Trasy Next.js (`/api/...`) przekazują żądania do backendu NestJS (`BACKEND_API_URL`) i przechowują tokeny JWT w ciasteczkach `HttpOnly` (`koala_access_token` dla nauczyciela/admina oraz `koala_student_token` dla ucznia).
 
-| Metoda | Endpoint | Opis |
-|---|---|---|
-| POST | `/api/auth/register` | Rejestracja |
-| POST | `/api/auth/login` | Logowanie |
-| POST | `/api/auth/verify-email` | Aktywacja konta |
-| POST | `/api/auth/resend-verification` | Ponowna weryfikacja |
-| GET | `/api/auth/me` | Dane użytkownika |
-| POST | `/api/auth/logout` | Wylogowanie (Next.js) |
+| Obszar | Endpointy frontendowe (Next.js) | Opis |
+| --- | --- | --- |
+| Autoryzacja (nauczyciel/admin) | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `GET /api/auth/me`, `POST /api/auth/logout` | Rejestracja, logowanie, weryfikacja e-mail, profil i wylogowanie |
+| Reset hasła | `POST /api/password-reset/request`, `POST /api/password-reset/verify`, `POST /api/password-reset/confirm` | Wysłanie linku, weryfikacja tokenu i ustawienie nowego hasła |
+| Drużyny | `GET/POST /api/teams`, `GET /api/teams/categories`, `GET/PATCH/DELETE /api/teams/:id`, `POST /api/teams/:id/students`, `DELETE /api/teams/:id/students/:studentId` | Zarządzanie drużynami i kontami uczniów przez nauczyciela |
+| Uczeń | `POST /api/student/login`, `POST /api/student/logout`, `POST /api/student/password`, `GET /api/student/me` | Logowanie, zmiana hasła i profil ucznia |
+| Panel administratora | `GET /api/admin/categories`, `GET /api/admin/schools`, `GET /api/admin/teachers`, `GET /api/admin/teams`, `GET /api/admin/users/:id`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate` | Podgląd szkół, nauczycieli, drużyn i uczestników, filtrowanie oraz dezaktywacja/reaktywacja kont |
 
-Token JWT jest przechowywany w ciasteczku `HttpOnly`.
+## Testowanie i weryfikacja
 
-## Testowanie
+- Podczas lokalnego testowania bez skonfigurowanego `RESEND_API_KEY` linki aktywacyjne i resetu hasła wypisywane są w logach backendu NestJS.
+- Konto administratora można utworzyć skryptem backendowym (szczegóły w [backend/README.md](../backend/README.md)).
+- Sprawdzenie typów, lintera i buildu produkcyjnego:
 
-Podczas lokalnego testowania link aktywacyjny można znaleźć w terminalu backendu NestJS, jeśli wysyłanie e-maili nie jest skonfigurowane.
-
-Po otwarciu linku można aktywować konto, zalogować się i przejść do panelu nauczyciela.
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
 ## Struktura projektu
 
@@ -83,24 +105,33 @@ Po otwarciu linku można aktywować konto, zalogować się i przejść do panelu
 frontend/
 ├── src/
 │   ├── app/
-│   │   ├── api/auth/
-│   │   ├── dashboard/
-│   │   ├── login/
-│   │   ├── register/
-│   │   ├── weryfikacja-email/
+│   │   ├── admin/                  # Panel administratora (tabela/drzewo, filtry, szczegóły uczestnika)
+│   │   ├── api/
+│   │   │   ├── admin/[[...path]]/  # Proxy do endpointów /api/admin/*
+│   │   │   ├── auth/               # Proxy uwierzytelniania i sesji nauczyciela/admina
+│   │   │   ├── password-reset/     # Proxy resetu hasła
+│   │   │   ├── student/            # Proxy sesji i profilu ucznia
+│   │   │   └── teams/[[...path]]/  # Proxy zarządzania drużynami
+│   │   ├── dashboard/              # Panel nauczyciela i zarządzanie drużynami
+│   │   ├── login/                  # Logowanie nauczyciela/administratora
+│   │   ├── register/               # Rejestracja nauczyciela
+│   │   ├── nie-pamietam-hasla/     # Formularz zgłoszenia resetu hasła
+│   │   ├── reset-hasla/            # Ustawienie nowego hasła po resecie
+│   │   ├── weryfikacja-email/      # Aktywacja konta z linku e-mail
+│   │   ├── student/                # Logowanie, zmiana hasła i panel ucznia
+│   │   ├── rodo/                   # Klauzula informacyjna RODO
 │   │   ├── globals.css
+│   │   ├── management.module.css
 │   │   └── layout.tsx
+│   ├── components/
+│   │   ├── forgot-password-form.tsx
+│   │   └── logout-button.tsx
 │   └── lib/
 │       ├── auth-client.ts
-│       └── backend.ts
+│       ├── backend.ts
+│       ├── koala-client.ts
+│       ├── koala-server.ts
+│       └── koala-types.ts
 ├── package.json
 └── next.config.ts
 ```
-
-## Status projektu
-
-Zaimplementowano rejestrację, logowanie, weryfikację e-mail, obsługę JWT oraz podstawowy panel nauczyciela.
-
-Frontend jest zintegrowany z backendem NestJS.
-
-W kolejnych etapach planowana jest rozbudowa panelu o funkcjonalności związane z obsługą konkursów.

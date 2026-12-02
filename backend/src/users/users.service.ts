@@ -36,6 +36,20 @@ export class UsersService {
     });
   }
 
+  /** Konto po loginie ucznia wraz ze stanem dezaktywacji opiekuna drużyny. */
+  findByLoginWithTeacher(login: string) {
+    return this.prisma.user.findUnique({
+      where: { login: login.trim().toLowerCase() },
+      include: {
+        team: {
+          select: {
+            teacher: { select: { deactivatedAt: true } },
+          },
+        },
+      },
+    });
+  }
+
   findById(id: string): Promise<User | null> {
     return this.prisma.user.findUnique({ where: { id } });
   }

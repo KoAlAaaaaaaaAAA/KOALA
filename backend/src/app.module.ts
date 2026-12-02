@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AdminModule } from './admin/admin.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { HealthController } from './health/health.controller.js';
@@ -15,7 +16,8 @@ import { TeamsModule } from './teams/teams.module.js';
     AuthModule,
     StudentsModule,
     TeamsModule,
+    AdminModule,
   ],
   controllers: [HealthController],
 })
-export class AppModule {}
+export class AppModule { }

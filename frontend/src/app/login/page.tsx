@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -9,6 +9,9 @@ import {
   loginTeacher,
   resendVerificationEmail,
 } from '@/lib/auth-client';
+
+const DEACTIVATED_MESSAGE =
+  'Konto zostało dezaktywowane przez administratora. Skontaktuj się z organizatorem konkursu.';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,6 +25,13 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [resendLoading, setResendLoading] =
     useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('reason') === 'deactivated') {
+      setError(DEACTIVATED_MESSAGE);
+    }
+  }, []);
 
   async function handleSubmit() {
     setError('');
@@ -44,12 +54,14 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await loginTeacher({
+      const result = await loginTeacher({
         email: email.trim().toLowerCase(),
         password,
       });
 
-      router.replace('/dashboard');
+      const target =
+        result?.user?.role === 'ADMIN' ? '/admin' : '/dashboard';
+      router.replace(target);
       router.refresh();
     } catch (err) {
       if (

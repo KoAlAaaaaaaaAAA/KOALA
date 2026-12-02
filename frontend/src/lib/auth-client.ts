@@ -24,10 +24,19 @@ export class AuthError extends Error {
   }
 }
 
-async function sendRequest(
+export interface LoginResponse {
+  success?: boolean;
+  user?: {
+    id?: string;
+    email?: string;
+    role?: string;
+  } | null;
+}
+
+async function sendRequest<T = void>(
   action: string,
   data: unknown
-): Promise<void> {
+): Promise<T> {
   let response: Response;
 
   try {
@@ -61,6 +70,8 @@ async function sendRequest(
         : undefined
     );
   }
+
+  return (await response.json().catch(() => ({}))) as T;
 }
 
 export function registerTeacher(data: RegisterData) {
@@ -68,7 +79,7 @@ export function registerTeacher(data: RegisterData) {
 }
 
 export function loginTeacher(data: LoginData) {
-  return sendRequest('login', data);
+  return sendRequest<LoginResponse>('login', data);
 }
 
 export function verifyEmail(token: string) {

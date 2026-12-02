@@ -1,3 +1,15 @@
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export async function apiJson<T>(
   url: string,
   options: RequestInit = {},
@@ -19,18 +31,20 @@ export async function apiJson<T>(
     try {
       data = JSON.parse(text);
     } catch {
-      throw new Error("Serwer zwrócił nieprawidłową odpowiedź.");
+      throw new ApiError("Serwer zwrócił nieprawidłową odpowiedź.", response.status);
     }
   }
 
   if (!response.ok) {
-    const error = data as { message?: string | string[] } | null;
+    const error = data as { message?: string | string[]; code?: string } | null;
     const message = error?.message;
 
-    throw new Error(
+    throw new ApiError(
       Array.isArray(message)
         ? message.join(" ")
         : message || `Błąd żądania (HTTP ${response.status}).`,
+      response.status,
+      typeof error?.code === "string" ? error.code : undefined,
     );
   }
 

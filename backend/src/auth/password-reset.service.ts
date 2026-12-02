@@ -55,7 +55,9 @@ export class PasswordResetService {
     const user = identifier.includes('@')
       ? await this.users.findByEmail(identifier)
       : await this.users.findByLogin(identifier);
-    if (!user) return;
+    // Konto dezaktywowane przez administratora (KOALA-91) – bez linku,
+    // a odpowiedź API pozostaje taka sama jak zawsze.
+    if (!user || user.deactivatedAt) return;
 
     const recipient = await this.recipientFor(user);
     if (!recipient) return;
@@ -162,10 +164,12 @@ export class PasswordResetService {
       where: { id: user.teamId },
       select: {
         name: true,
-        teacher: { select: { email: true, firstName: true } },
+        teacher: {
+          select: { email: true, firstName: true, deactivatedAt: true },
+        },
       },
     });
-    if (!team?.teacher.email) return null;
+    if (!team?.teacher.email || team.teacher.deactivatedAt) return null;
     return {
       email: team.teacher.email,
       firstName: team.teacher.firstName,
@@ -180,9 +184,23 @@ export class PasswordResetService {
   private async findValid(token: string) {
     const record = await this.prisma.passwordResetToken.findUnique({
       where: { tokenHash: sha256(token) },
-      include: { user: true },
+      include: {
+        user: {
+          include: {
+            team: {
+              select: { teacher: { select: { deactivatedAt: true } } },
+            },
+          },
+        },
+      },
     });
-    if (!record || record.usedAt || record.expiresAt < new Date()) {
+    if (
+      !record ||
+      record.usedAt ||
+      record.expiresAt < new Date() ||
+      record.user.deactivatedAt ||
+      record.user.team?.teacher.deactivatedAt
+    ) {
       throw new InvalidResetLinkException();
     }
     return { record, user: record.user };
