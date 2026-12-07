@@ -146,3 +146,65 @@ model PasswordResetToken {
   @@index([userId])
   @@map("password_reset_tokens")
 }
+
+/// Status edycji konkursu (KOALA-17, KOALA-94). Przejścia: DRAFT → ACTIVE →
+/// FINISHED. Aktywna może być tylko jedna edycja naraz – pilnuje tego częściowy
+/// indeks unikalny `editions_single_active` (dodany w migracji SQL, bo Prisma
+/// nie obsługuje indeksów z warunkiem WHERE).
+enum EditionStatus {
+  DRAFT
+  ACTIVE
+  FINISHED
+
+  @@map("edition_status")
+}
+
+/// Etapy edycji wg regulaminu (FR-09): etap I – liga zadaniowa w dwóch
+/// seriach, etap II – zawody jednodniowe, etap III – finał.
+enum EditionStageKind {
+  STAGE_I_SERIES_1
+  STAGE_I_SERIES_2
+  STAGE_II
+  STAGE_III
+
+  @@map("edition_stage_kind")
+}
+
+/// Edycja konkursu (KOALA-94), np. „KOALA 2027”. Dane edycji zakończonej nie
+/// są usuwane – zostają w bazie jako archiwum.
+model Edition {
+  id                   String        @id @default(uuid()) @db.Uuid
+  /// Unikalna nazwa (serwis sprawdza też bez wielkości liter).
+  name                 String        @unique
+  status               EditionStatus @default(DRAFT)
+  /// Okno zapisów drużyn.
+  registrationStartsAt DateTime      @map("registration_starts_at")
+  registrationEndsAt   DateTime      @map("registration_ends_at")
+  /// Data zakończenia konkursu.
+  endsAt               DateTime      @map("ends_at")
+  /// Kiedy edycja została aktywowana / zakończona (null, jeśli jeszcze nie).
+  activatedAt          DateTime?     @map("activated_at")
+  finishedAt           DateTime?     @map("finished_at")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  stages EditionStage[]
+
+  @@index([status])
+  @@map("editions")
+}
+
+/// Termin etapu edycji. Każdy rodzaj etapu występuje w edycji najwyżej raz;
+/// daty mogą być puste, dopóki organizator ich nie ustali.
+model EditionStage {
+  id        String           @id @default(uuid()) @db.Uuid
+  editionId String           @map("edition_id") @db.Uuid
+  kind      EditionStageKind
+  startsAt  DateTime?        @map("starts_at")
+  endsAt    DateTime?        @map("ends_at")
+
+  edition Edition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
+  @@unique([editionId, kind])
+  @@map("edition_stages")
+}
