@@ -5,6 +5,7 @@ import { apiJson } from "@/lib/koala-client";
 import type { AdminUserDetails } from "@/lib/koala-types";
 import {
   accountStatusLabel,
+  editionLabel,
   formatDateTime,
   formatFullName,
   formatSchool,
@@ -334,7 +335,7 @@ function ParticipantDrawerContent({
                           <div>
                             <strong>{team.name}</strong>
                             <div className={styles.mutedSmall}>
-                              {team.categoryName}
+                              {team.categoryName} · {editionLabel(team.edition)}
                             </div>
                           </div>
                           <span className={styles.countPill}>
@@ -354,6 +355,9 @@ function ParticipantDrawerContent({
                     <p className={styles.subCardTitle}>{details.team.name}</p>
                     <p className={styles.mutedSmall}>
                       Kategoria: {details.team.categoryName}
+                    </p>
+                    <p className={styles.mutedSmall}>
+                      Edycja: {editionLabel(details.team.edition)}
                     </p>
                     <div className={styles.supervisorRow}>
                       <span className={styles.mutedSmall}>Opiekun:</span>

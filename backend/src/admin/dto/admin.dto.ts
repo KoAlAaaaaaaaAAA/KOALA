@@ -8,6 +8,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -103,6 +104,16 @@ export class ListTeamsQueryDto extends PaginationQueryDto {
   @Transform(emptyToUndefined)
   @IsUUID('all', { message: 'Nieprawidłowy nauczyciel.' })
   teacherId?: string;
+
+  /**
+   * Edycja konkursu (KOALA-17): id edycji albo `none` – drużyny zgłoszone,
+   * gdy żadna edycja nie była aktywna. Brak – drużyny wszystkich edycji.
+   */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @ValidateIf((_, value) => value !== 'none')
+  @IsUUID('all', { message: 'Nieprawidłowa edycja.' })
+  editionId?: string;
 
   /** Stan konta opiekuna drużyny. */
   @IsOptional()

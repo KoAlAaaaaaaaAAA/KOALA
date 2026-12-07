@@ -12,7 +12,7 @@ async function handle(request: NextRequest, context: Context) {
 
   const allowed =
     (path.length === 1 &&
-      ["categories", "schools", "teachers", "teams"].includes(path[0]) &&
+      ["categories", "editions", "schools", "teachers", "teams"].includes(path[0]) &&
       method === "GET") ||
     (path.length === 2 &&
       path[0] === "users" &&

@@ -1,4 +1,9 @@
-import type { AccountStatus, TeamStatus } from "@/lib/koala-types";
+import type {
+  AccountStatus,
+  AdminTeamEdition,
+  EditionStatus,
+  TeamStatus,
+} from "@/lib/koala-types";
 
 export function formatFullName(
   firstName?: string | null,
@@ -66,4 +71,23 @@ export function teamStatusLabel(status: TeamStatus): string {
     case "DEACTIVATED":
       return "Dezaktywowana";
   }
+}
+
+export function editionStatusLabel(status: EditionStatus): string {
+  switch (status) {
+    case "ACTIVE":
+      return "aktywna";
+    case "DRAFT":
+      return "szkic";
+    case "FINISHED":
+      return "archiwum";
+  }
+}
+
+/** Nazwa edycji drużyny z dopiskiem, gdy to nie jest bieżąca edycja. */
+export function editionLabel(edition: AdminTeamEdition | null): string {
+  if (!edition) return "Bez edycji";
+  return edition.status === "ACTIVE"
+    ? edition.name
+    : `${edition.name} (${editionStatusLabel(edition.status)})`;
 }

@@ -94,9 +94,24 @@ export type AdminSchoolRow = {
   studentsCount: number;
 };
 
+export type EditionStatus = "DRAFT" | "ACTIVE" | "FINISHED";
+
+/** Edycja konkursu przy drużynie (KOALA-17); null – drużyna bez edycji. */
+export type AdminTeamEdition = {
+  id: string;
+  name: string;
+  status: EditionStatus;
+};
+
+/** Edycja w filtrze panelu administratora (GET /api/admin/editions). */
+export type AdminEdition = AdminTeamEdition & {
+  teamsCount: number;
+};
+
 export type AdminTeacherTeam = {
   id: string;
   name: string;
+  edition: AdminTeamEdition | null;
   categoryId: string;
   categoryName: string;
   studentsCount: number;
@@ -148,6 +163,7 @@ export type AdminTeamRow = {
     status: AccountStatus;
   };
   students: AdminTeamStudent[];
+  edition: AdminTeamEdition | null;
   createdAt: string;
 };
 
@@ -170,6 +186,7 @@ export type AdminUserDetails = {
     id: string;
     name: string;
     categoryName: string;
+    edition: AdminTeamEdition | null;
     teacher: {
       id: string;
       firstName: string;

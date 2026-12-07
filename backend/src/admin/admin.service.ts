@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Role } from '../generated/prisma/client.js';
+import { EditionStatus, Prisma, Role } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   ListSchoolsQueryDto,
@@ -43,9 +43,23 @@ export interface AdminSchoolRow {
   studentsCount: number;
 }
 
+/** Edycja konkursu, do której zgłoszono drużynę (KOALA-17). */
+export interface AdminTeamEdition {
+  id: string;
+  name: string;
+  status: EditionStatus;
+}
+
+/** Edycja w filtrze panelu z liczbą zgłoszonych drużyn. */
+export interface AdminEditionView extends AdminTeamEdition {
+  teamsCount: number;
+}
+
 export interface AdminTeacherTeam {
   id: string;
   name: string;
+  /** null – drużyna zgłoszona, gdy żadna edycja nie była aktywna. */
+  edition: AdminTeamEdition | null;
   categoryId: string;
   categoryName: string;
   studentsCount: number;
@@ -92,6 +106,8 @@ export interface AdminTeamRow {
     status: AccountStatus;
   };
   students: AdminTeamStudent[];
+  /** null – drużyna zgłoszona, gdy żadna edycja nie była aktywna. */
+  edition: AdminTeamEdition | null;
   createdAt: Date;
 }
 
@@ -117,6 +133,7 @@ export interface AdminUserDetails {
     id: string;
     name: string;
     categoryName: string;
+    edition: AdminTeamEdition | null;
     teacher: {
       id: string;
       firstName: string;
@@ -145,6 +162,10 @@ const insensitive = (value: string) => ({
   mode: 'insensitive' as const,
 });
 
+const editionSelect = {
+  select: { id: true, name: true, status: true },
+} as const;
+
 const teacherSelect = {
   id: true,
   firstName: true,
@@ -160,6 +181,7 @@ const teacherSelect = {
       id: true,
       name: true,
       category: { select: { id: true, name: true } },
+      edition: editionSelect,
       _count: { select: { students: true } },
     },
     orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
@@ -170,6 +192,7 @@ const teamSelect = {
   id: true,
   name: true,
   createdAt: true,
+  edition: editionSelect,
   category: {
     select: { id: true, name: true, minMembers: true, maxMembers: true },
   },
@@ -224,6 +247,39 @@ export class AdminService {
       ...category,
       teamsCount: _count.teams,
     }));
+  }
+
+  /**
+   * Edycje do filtra drużyn (KOALA-17): aktywna, szkice, zakończone
+   * (archiwum), z liczbą zgłoszonych drużyn.
+   */
+  async listEditions(): Promise<AdminEditionView[]> {
+    const editions = await this.prisma.edition.findMany({
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        registrationStartsAt: true,
+        _count: { select: { teams: true } },
+      },
+    });
+    const order: Record<EditionStatus, number> = {
+      ACTIVE: 0,
+      DRAFT: 1,
+      FINISHED: 2,
+    };
+    return editions
+      .sort(
+        (a, b) =>
+          order[a.status] - order[b.status] ||
+          b.registrationStartsAt.getTime() - a.registrationStartsAt.getTime(),
+      )
+      .map(({ id, name, status, _count }) => ({
+        id,
+        name,
+        status,
+        teamsCount: _count.teams,
+      }));
   }
 
   /**
@@ -337,6 +393,11 @@ export class AdminService {
     const and: Prisma.TeamWhereInput[] = [];
     if (query.categoryId) and.push({ categoryId: query.categoryId });
     if (query.teacherId) and.push({ teacherId: query.teacherId });
+    if (query.editionId) {
+      and.push({
+        editionId: query.editionId === 'none' ? null : query.editionId,
+      });
+    }
     if (query.status === 'ACTIVE') {
       and.push({ teacher: { deactivatedAt: null } });
     } else if (query.status === 'DEACTIVATED') {
@@ -401,6 +462,7 @@ export class AdminService {
             id: true,
             name: true,
             category: { select: { name: true } },
+            edition: editionSelect,
             teacher: {
               select: {
                 id: true,
@@ -441,6 +503,7 @@ export class AdminService {
         id: user.team.id,
         name: user.team.name,
         categoryName: user.team.category.name,
+        edition: user.team.edition,
         teacher: {
           id: user.team.teacher.id,
           firstName: user.team.teacher.firstName,
@@ -585,11 +648,13 @@ function toTeacherTeam(team: {
   id: string;
   name: string;
   category: { id: string; name: string };
+  edition: AdminTeamEdition | null;
   _count: { students: number };
 }): AdminTeacherTeam {
   return {
     id: team.id,
     name: team.name,
+    edition: team.edition,
     categoryId: team.category.id,
     categoryName: team.category.name,
     studentsCount: team._count.students,
@@ -630,6 +695,7 @@ function toTeamRow(
     id: team.id,
     name: team.name,
     category: team.category,
+    edition: team.edition,
     studentsCount,
     status:
       teacherStatus === 'DEACTIVATED'

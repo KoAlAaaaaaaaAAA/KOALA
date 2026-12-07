@@ -8,6 +8,7 @@ import { apiJson } from "@/lib/koala-client";
 import type {
   AccountStatus,
   AdminCategory,
+  AdminEdition,
   AdminSchoolRow,
   AdminTeacherRow,
   AdminTeamRow,
@@ -16,6 +17,8 @@ import type {
 } from "@/lib/koala-types";
 import {
   accountStatusLabel,
+  editionLabel,
+  editionStatusLabel,
   formatFullName,
   formatSchool,
   teamStatusLabel,
@@ -61,6 +64,9 @@ export default function AdminPage() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  // Edycje konkursu (KOALA-17): "" – wszystkie, "none" – drużyny bez edycji.
+  const [editions, setEditions] = useState<AdminEdition[]>([]);
+  const [editionId, setEditionId] = useState("");
   const [teamStatus, setTeamStatus] = useState<"" | TeamAccountStatus>("");
   const [teacherStatus, setTeacherStatus] = useState<"" | AccountStatus>("");
   const [teamSort, setTeamSort] = useState<"name" | "newest">("name");
@@ -195,6 +201,16 @@ export default function AdminPage() {
         // Błąd listy głównych danych obsłuży odpowiednie zapytanie
       });
 
+    apiJson<AdminEdition[]>("/api/admin/editions")
+      .then((data) => {
+        if (active && Array.isArray(data)) {
+          setEditions(data);
+        }
+      })
+      .catch(() => {
+        // Bez listy edycji filtr pokazuje tylko „Wszystkie edycje”
+      });
+
     return () => {
       active = false;
     };
@@ -210,6 +226,7 @@ export default function AdminPage() {
   if (activeTab === "teams") {
     if (categoryId) params.set("categoryId", categoryId);
     if (teamStatus) params.set("status", teamStatus);
+    if (editionId) params.set("editionId", editionId);
     if (teacherFilter) params.set("teacherId", teacherFilter.id);
     params.set("sort", teamSort);
     currentEndpoint = `/api/admin/teams?${params.toString()}`;
@@ -287,6 +304,7 @@ export default function AdminPage() {
     setSearchInput("");
     setDebouncedSearch("");
     setCategoryId("");
+    setEditionId("");
     setTeamStatus("");
     setTeacherStatus("");
     setTeacherFilter(null);
@@ -331,7 +349,8 @@ export default function AdminPage() {
   const hasActiveFilters =
     Boolean(searchInput.trim()) ||
     Boolean(categoryId) ||
-    (activeTab === "teams" && (Boolean(teamStatus) || Boolean(teacherFilter))) ||
+    (activeTab === "teams" &&
+      (Boolean(teamStatus) || Boolean(teacherFilter) || Boolean(editionId))) ||
     (activeTab === "teachers" &&
       (Boolean(teacherStatus) || Boolean(schoolFilter)));
 
@@ -541,6 +560,30 @@ export default function AdminPage() {
               {activeTab === "teams" && (
                 <>
                   <div className={styles.filterGroup}>
+                    <label htmlFor="admin-edition" className={styles.srOnly}>
+                      Edycja konkursu
+                    </label>
+                    <select
+                      id="admin-edition"
+                      className={styles.select}
+                      value={editionId}
+                      onChange={(event) => {
+                        setEditionId(event.target.value);
+                        setPage(1);
+                      }}
+                    >
+                      <option value="">Wszystkie edycje</option>
+                      {editions.map((edition) => (
+                        <option key={edition.id} value={edition.id}>
+                          {edition.name} – {editionStatusLabel(edition.status)} (
+                          {edition.teamsCount})
+                        </option>
+                      ))}
+                      <option value="none">Bez edycji</option>
+                    </select>
+                  </div>
+
+                  <div className={styles.filterGroup}>
                     <label htmlFor="admin-team-status" className={styles.srOnly}>
                       Status konta opiekuna
                     </label>
@@ -725,6 +768,7 @@ export default function AdminPage() {
                       <tr>
                         <th>Nazwa drużyny</th>
                         <th>Kategoria</th>
+                        <th>Edycja</th>
                         <th>Liczba członków</th>
                         <th>Przypisany Nauczyciel</th>
                         <th>Status</th>
@@ -792,6 +836,18 @@ export default function AdminPage() {
 
                               <td>
                                 <span
+                                  className={
+                                    team.edition?.status === "ACTIVE"
+                                      ? undefined
+                                      : styles.cellMeta
+                                  }
+                                >
+                                  {editionLabel(team.edition)}
+                                </span>
+                              </td>
+
+                              <td>
+                                <span
                                   className={`${styles.membersCount} ${
                                     team.studentsCount <
                                     team.category.minMembers
@@ -852,7 +908,7 @@ export default function AdminPage() {
 
                             {isExpanded && (
                               <tr className={styles.treeRow}>
-                                <td colSpan={6} className={styles.treeCell}>
+                                <td colSpan={7} className={styles.treeCell}>
                                   <div className={styles.treeBranch}>
                                     <div className={styles.treeBranchHeader}>
                                       <strong>
@@ -1136,7 +1192,8 @@ export default function AdminPage() {
                                                   ({team.category.name} ·{" "}
                                                   {team.studentsCount}/
                                                   {team.category.maxMembers}{" "}
-                                                  os.)
+                                                  os. ·{" "}
+                                                  {editionLabel(team.edition)})
                                                 </span>
                                               </div>
                                               <span

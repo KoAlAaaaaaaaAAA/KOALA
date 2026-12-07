@@ -17,6 +17,7 @@ import type { AuthUser } from '../auth/jwt-payload.js';
 import { Roles } from '../auth/roles.decorator.js';
 import {
   type AdminCategoryView,
+  type AdminEditionView,
   type AdminSchoolRow,
   type AdminTeacherRow,
   type AdminTeamRow,
@@ -45,7 +46,7 @@ const UserIdPipe = new ParseUUIDPipe({
 @UseGuards(JwtAuthGuard)
 @Roles(Role.ADMIN)
 export class AdminController {
-  constructor(private readonly admin: AdminService) { }
+  constructor(private readonly admin: AdminService) {}
 
   /** GET /api/admin/categories – kategorie wiekowe do filtra. */
   @Get('categories')
@@ -53,9 +54,17 @@ export class AdminController {
     return this.admin.listCategories();
   }
 
+  /** GET /api/admin/editions – edycje do filtra drużyn z liczbą drużyn. */
+  @Get('editions')
+  editions(): Promise<AdminEditionView[]> {
+    return this.admin.listEditions();
+  }
+
   /** GET /api/admin/schools?page&pageSize&search */
   @Get('schools')
-  schools(@Query() query: ListSchoolsQueryDto): Promise<Paginated<AdminSchoolRow>> {
+  schools(
+    @Query() query: ListSchoolsQueryDto,
+  ): Promise<Paginated<AdminSchoolRow>> {
     return this.admin.listSchools(query);
   }
 
@@ -67,7 +76,7 @@ export class AdminController {
     return this.admin.listTeachers(query);
   }
 
-  /** GET /api/admin/teams?page&pageSize&search&categoryId&teacherId&status&sort */
+  /** GET /api/admin/teams?page&pageSize&search&categoryId&teacherId&editionId&status&sort */
   @Get('teams')
   teams(@Query() query: ListTeamsQueryDto): Promise<Paginated<AdminTeamRow>> {
     return this.admin.listTeams(query);
@@ -97,4 +106,3 @@ export class AdminController {
     return this.admin.reactivateUser(id);
   }
 }
-

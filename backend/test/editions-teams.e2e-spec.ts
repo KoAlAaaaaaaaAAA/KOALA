@@ -3,6 +3,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
+  ADMIN_PASSWORD,
+  createAdmin,
   createCategories,
   createOrganizer,
   createTeacher,
@@ -187,5 +189,91 @@ describe('Drużyny w edycjach (e2e)', () => {
       .set(auth(teacher))
       .send({ name: 'pitagorejczycy', categoryId })
       .expect(409);
+  });
+
+  it('panel administratora pokazuje edycję drużyn i filtruje po niej', async () => {
+    const oldTeamId = await createTeam('Bez edycji');
+    const oldEdition = await newActiveEdition('KOALA 2026');
+    const newEdition = await newActiveEdition('KOALA 2027');
+    const newTeamId = await createTeam('Nowa');
+    const draft = await http()
+      .post('/api/editions')
+      .set(auth(organizer))
+      .send({
+        name: 'KOALA 2028',
+        registrationStartsAt: '2027-09-01T00:00:00.000Z',
+        registrationEndsAt: '2027-10-20T00:00:00.000Z',
+        endsAt: '2028-04-30T00:00:00.000Z',
+      })
+      .expect(201);
+
+    await createAdmin(app);
+    const admin = await login('admin@example.com', ADMIN_PASSWORD);
+
+    // Lista edycji do filtra: aktywna, szkic, archiwum – z liczbą drużyn.
+    const editions = await http()
+      .get('/api/admin/editions')
+      .set(auth(admin))
+      .expect(200);
+    expect(editions.body).toEqual([
+      { id: newEdition, name: 'KOALA 2027', status: 'ACTIVE', teamsCount: 1 },
+      { id: draft.body.id, name: 'KOALA 2028', status: 'DRAFT', teamsCount: 0 },
+      { id: oldEdition, name: 'KOALA 2026', status: 'FINISHED', teamsCount: 1 },
+    ]);
+    await http().get('/api/admin/editions').set(auth(teacher)).expect(403);
+
+    // Bez filtra – wszystkie edycje, każda drużyna z edycją.
+    const all = await http()
+      .get('/api/admin/teams?sort=name')
+      .set(auth(admin))
+      .expect(200);
+    expect(
+      all.body.items.map((t: { name: string; edition: { name: string } }) => [
+        t.name,
+        t.edition.name,
+      ]),
+    ).toEqual([
+      ['Bez edycji', 'KOALA 2026'],
+      ['Nowa', 'KOALA 2027'],
+    ]);
+    expect(all.body.items[0].edition.status).toBe('FINISHED');
+
+    const current = await http()
+      .get(`/api/admin/teams?editionId=${newEdition}`)
+      .set(auth(admin))
+      .expect(200);
+    expect(current.body.items.map((t: { id: string }) => t.id)).toEqual([
+      newTeamId,
+    ]);
+    const archived = await http()
+      .get(`/api/admin/teams?editionId=${oldEdition}`)
+      .set(auth(admin))
+      .expect(200);
+    expect(archived.body.items.map((t: { id: string }) => t.id)).toEqual([
+      oldTeamId,
+    ]);
+    const none = await http()
+      .get('/api/admin/teams?editionId=none')
+      .set(auth(admin))
+      .expect(200);
+    expect(none.body.total).toBe(0);
+    await http()
+      .get('/api/admin/teams?editionId=zla')
+      .set(auth(admin))
+      .expect(400);
+
+    // Szczegóły nauczyciela – drużyny z edycjami.
+    const teacherRow = await prisma.user.findUniqueOrThrow({
+      where: { email: 'opiekun@example.com' },
+    });
+    const details = await http()
+      .get(`/api/admin/users/${teacherRow.id}`)
+      .set(auth(admin))
+      .expect(200);
+    expect(
+      details.body.teams.map(
+        (t: { edition: { name: string } }) => t.edition.name,
+      ),
+    ).toEqual(['KOALA 2026', 'KOALA 2027']);
   });
 });
