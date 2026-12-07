@@ -67,6 +67,7 @@ Link w e-mailu prowadzi do strony frontendu (`EMAIL_VERIFICATION_URL?token=...`)
 | `npm run prisma:deploy` | Zastosowanie migracji na produkcji |
 | `npm run seed:demo -- --teacher-email adres` | Dane do pokazu: nauczyciel, drużyna i uczniowie `ola.demo`/`bartek.demo`/`kuba.demo` (hasło `Start2026!`) |
 | `npm run seed:admin -- --email adres --password haslo` | Zakłada lub aktualizuje konto administratora (rola `ADMIN`) |
+| `npm run seed:organizer -- --email adres --password haslo` | Zakłada lub aktualizuje konto organizatora (rola `ORGANIZER`) |
 | `npm run mail:sample -- --to adres` | Wysyła przykładowe e-maile resetu hasła przez Resend i zapisuje podgląd w `mail-preview/` |
 
 ## Struktura

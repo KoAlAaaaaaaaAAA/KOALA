@@ -5,7 +5,8 @@
  *
  *   npm run seed:demo -- --teacher-email twoj@adres.pl
  *
- * Tworzy (lub nadpisuje) aktywnego nauczyciela, drużynę i trzech uczniów
+ * Tworzy (lub nadpisuje) aktywnego nauczyciela, organizatora (KOALA-142),
+ * drużynę i trzech uczniów
  * z hasłami jednorazowymi (kategoria pochodzi z migracji, w razie braku
  * jest dodawana). Prośba ucznia o reset hasła wyśle mail na adres
  * nauczyciela – przy Resend ustaw tu adres właściciela konta Resend.
@@ -19,11 +20,18 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const { values } = parseArgs({
   options: {
     'teacher-email': { type: 'string', default: 'nauczyciel@koala.test' },
+    'organizer-email': { type: 'string', default: 'organizator@koala.test' },
   },
 });
 
 const teacherEmail = values['teacher-email'].trim().toLowerCase();
+const organizerEmail = values['organizer-email'].trim().toLowerCase();
+if (organizerEmail === teacherEmail) {
+  console.error('Adres organizatora musi różnić się od adresu nauczyciela.');
+  process.exit(1);
+}
 const TEACHER_PASSWORD = 'Koala2026!';
+const ORGANIZER_PASSWORD = 'Organizator2026!';
 const STUDENT_PASSWORD = 'Start2026!';
 const students = [
   { firstName: 'Ola', login: 'ola.demo' },
@@ -64,6 +72,31 @@ try {
     },
   });
 
+  // Konto organizatora do panelu organizatora i API edycji (KOALA-142).
+  // Nie zmieniamy roli istniejącego konta (np. nauczyciela o tym adresie).
+  const existingOrganizer = await prisma.user.findUnique({
+    where: { email: organizerEmail },
+  });
+  if (existingOrganizer && existingOrganizer.role !== Role.ORGANIZER) {
+    throw new Error(
+      `Konto ${organizerEmail} ma rolę ${existingOrganizer.role} – podaj inny --organizer-email.`,
+    );
+  }
+  const organizerData = {
+    passwordHash: await hashPassword(ORGANIZER_PASSWORD),
+    role: Role.ORGANIZER,
+    firstName: 'Olga',
+    lastName: 'Organizatorska',
+    emailVerifiedAt: new Date(),
+    mustChangePassword: false,
+    deactivatedAt: null,
+  };
+  await prisma.user.upsert({
+    where: { email: organizerEmail },
+    update: organizerData,
+    create: { ...organizerData, email: organizerEmail },
+  });
+
   const team =
     (await prisma.team.findFirst({
       where: { teacherId: teacher.id, name: 'Pitagorejczycy' },
@@ -95,6 +128,7 @@ try {
 
   console.log('Dane demonstracyjne gotowe:');
   console.log(`  nauczyciel: ${teacherEmail} / ${TEACHER_PASSWORD}`);
+  console.log(`  organizator: ${organizerEmail} / ${ORGANIZER_PASSWORD}`);
   console.log(`  drużyna:    ${team.name} (${category.name})`);
   for (const s of students) {
     console.log(

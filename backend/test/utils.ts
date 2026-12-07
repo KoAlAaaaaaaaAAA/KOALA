@@ -71,6 +71,7 @@ export const validTeacher = () => ({
 export const STUDENT_TEMP_PASSWORD = 'Start2026!';
 export const TEACHER_PASSWORD = 'Koala2026!';
 export const ADMIN_PASSWORD = 'AdminKoala2026!';
+export const ORGANIZER_PASSWORD = 'Organizator2026!';
 
 /** Kategorie jak w migracji `teams_management` (testy czyszczą tabelę). */
 export async function createCategories(app: INestApplication) {
@@ -127,6 +128,27 @@ export async function createAdmin(
         role: Role.ADMIN,
         firstName: 'Jan',
         lastName: 'Admin',
+        emailVerifiedAt: new Date(),
+      },
+    }))
+  );
+}
+
+/** Aktywny organizator (KOALA-142) – istniejący albo nowy. */
+export async function createOrganizer(
+  app: INestApplication,
+  email = 'organizator@example.com',
+) {
+  const prisma = app.get(PrismaService);
+  return (
+    (await prisma.user.findUnique({ where: { email } })) ??
+    (await prisma.user.create({
+      data: {
+        email,
+        passwordHash: await hashPassword(ORGANIZER_PASSWORD),
+        role: Role.ORGANIZER,
+        firstName: 'Olga',
+        lastName: 'Organizatorska',
         emailVerifiedAt: new Date(),
       },
     }))
