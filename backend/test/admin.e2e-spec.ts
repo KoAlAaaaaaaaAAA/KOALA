@@ -407,7 +407,7 @@ describe('Panel administratora (e2e)', () => {
             currentPassword: STUDENT_TEMP_PASSWORD,
             newPassword: 'NoweHaslo2026!',
           })
-          .expect(204);
+          .expect(200);
         const unlocked = await http()
           .post('/api/auth/student/login')
           .send({ login, password: 'NoweHaslo2026!' })
