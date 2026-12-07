@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Role } from '../generated/prisma/client.js';
+import { EditionsService } from '../editions/editions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** Profil ucznia zwracany przez GET /api/students/me (kształt jak we frontendzie). */
@@ -18,13 +19,19 @@ export interface StudentProfile {
 
 @Injectable()
 export class StudentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly editions: EditionsService,
+  ) {}
 
   /**
    * Profil zalogowanego ucznia: dane, jego drużyna i jej członkowie.
    * Zwraca wyłącznie drużynę tego ucznia – nigdy innych (KOALA-14).
+   * Drużyna zakończonej edycji nie jest pokazywana (KOALA-17) – po
+   * aktywacji nowej edycji profil jest „czysty”, dane zostają w archiwum.
    */
   async getProfile(userId: string): Promise<StudentProfile> {
+    const scope = await this.editions.currentTeamScope();
     const student = await this.prisma.user.findFirst({
       where: { id: userId, role: Role.STUDENT },
       select: {
@@ -35,6 +42,7 @@ export class StudentsService {
           select: {
             id: true,
             name: true,
+            editionId: true,
             category: { select: { name: true } },
             teacher: { select: { teacherProfile: true } },
             students: {
@@ -49,7 +57,12 @@ export class StudentsService {
     if (!student?.login) {
       throw new NotFoundException('Konto ucznia nie istnieje.');
     }
-    const { team } = student;
+    const team =
+      student.team &&
+      (student.team.editionId === null ||
+        student.team.editionId === scope.editionId)
+        ? student.team
+        : null;
     return {
       id: student.id,
       firstName: student.firstName,

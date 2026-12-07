@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role } from '../generated/prisma/client.js';
 import { hashPassword } from '../auth/password.js';
+import { EditionsService } from '../editions/editions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   AddStudentDto,
@@ -62,10 +63,16 @@ const LOGIN_ATTEMPTS = 5;
  * wygląda jak nieistniejąca (404), żeby nie zdradzać jej istnienia.
  * Maksymalny limit składu jest twardy; minimalny to tylko informacja
  * (`minMembers` w odpowiedzi), bo uczniów dodaje się pojedynczo.
+ *
+ * Nauczyciel widzi i zmienia tylko drużyny bieżącej edycji (KOALA-17);
+ * drużyny zakończonych edycji zostają w bazie jako archiwum (dla niego 404).
  */
 @Injectable()
 export class TeamsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly editions: EditionsService,
+  ) {}
 
   /** Kategorie wiekowe z limitami składu (do formularza nowej drużyny). */
   listCategories(): Promise<TeamCategoryView[]> {
@@ -77,8 +84,9 @@ export class TeamsService {
 
   /** Drużyny zalogowanego nauczyciela. */
   async listTeams(teacherId: string): Promise<TeamSummary[]> {
+    const scope = await this.editions.currentTeamScope();
     const teams = await this.prisma.team.findMany({
-      where: { teacherId },
+      where: { teacherId, ...scope.where },
       select: {
         id: true,
         name: true,
@@ -106,10 +114,13 @@ export class TeamsService {
     if (!category) {
       throw new BadRequestException('Wybrana kategoria wiekowa nie istnieje.');
     }
+    // Drużyna trafia do aktywnej edycji; nazwa musi być wolna w tej edycji.
+    const { editionId } = await this.editions.currentTeamScope();
     const duplicate = await this.prisma.team.findFirst({
       where: {
         teacherId,
         categoryId: category.id,
+        editionId,
         name: { equals: dto.name, mode: 'insensitive' },
       },
       select: { id: true },
@@ -119,7 +130,7 @@ export class TeamsService {
     }
     try {
       const team = await this.prisma.team.create({
-        data: { name: dto.name, categoryId: category.id, teacherId },
+        data: { name: dto.name, categoryId: category.id, teacherId, editionId },
       });
       return {
         id: team.id,
@@ -146,8 +157,9 @@ export class TeamsService {
 
   /** Szczegóły drużyny ze składem i limitami kategorii. */
   async getTeam(teacherId: string, teamId: string): Promise<TeamDetails> {
+    const scope = await this.editions.currentTeamScope();
     const team = await this.prisma.team.findFirst({
-      where: { id: teamId, teacherId },
+      where: { id: teamId, teacherId, ...scope.where },
       select: {
         id: true,
         name: true,
@@ -185,6 +197,7 @@ export class TeamsService {
   ): Promise<StudentCredentials> {
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
+    const { editionId } = await this.editions.currentTeamScope();
 
     for (let attempt = 1; ; attempt++) {
       const login = generateStudentLogin(dto.firstName);
@@ -197,6 +210,7 @@ export class TeamsService {
             FROM teams t
             JOIN team_categories c ON c.id = t.category_id
             WHERE t.id = ${teamId}::uuid AND t.teacher_id = ${teacherId}::uuid
+              AND (t.edition_id IS NULL OR t.edition_id = ${editionId}::uuid)
             FOR UPDATE OF t`;
           if (!team) {
             throw new TeamNotFoundException();
@@ -239,9 +253,10 @@ export class TeamsService {
     teamId: string,
     dto: UpdateTeamDto,
   ): Promise<TeamDetails> {
+    const scope = await this.editions.currentTeamScope();
     const existing = await this.prisma.team.findFirst({
-      where: { id: teamId, teacherId },
-      select: { id: true, categoryId: true },
+      where: { id: teamId, teacherId, ...scope.where },
+      select: { id: true, categoryId: true, editionId: true },
     });
     if (!existing) {
       throw new TeamNotFoundException();
@@ -250,6 +265,7 @@ export class TeamsService {
       where: {
         teacherId,
         categoryId: existing.categoryId,
+        editionId: existing.editionId,
         id: { not: teamId },
         name: { equals: dto.name, mode: 'insensitive' },
       },
@@ -274,9 +290,10 @@ export class TeamsService {
 
   /** Usuwa drużynę razem z kontami wszystkich jej uczniów. */
   async deleteTeam(teacherId: string, teamId: string): Promise<void> {
+    const scope = await this.editions.currentTeamScope();
     await this.prisma.$transaction(async (tx) => {
       const team = await tx.team.findFirst({
-        where: { id: teamId, teacherId },
+        where: { id: teamId, teacherId, ...scope.where },
         select: { id: true },
       });
       if (!team) {
@@ -295,8 +312,9 @@ export class TeamsService {
     teamId: string,
     studentId: string,
   ): Promise<void> {
+    const scope = await this.editions.currentTeamScope();
     const team = await this.prisma.team.findFirst({
-      where: { id: teamId, teacherId },
+      where: { id: teamId, teacherId, ...scope.where },
       select: { id: true },
     });
     if (!team) {

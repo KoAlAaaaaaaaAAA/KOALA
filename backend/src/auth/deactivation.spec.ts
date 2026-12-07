@@ -7,6 +7,7 @@ import { AdminService } from '../admin/admin.service.js';
 import { Role } from '../generated/prisma/client.js';
 import type { MailService } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { EditionsService } from '../editions/editions.service.js';
 import { StudentsService } from '../students/students.service.js';
 import type { UsersService } from '../users/users.service.js';
 import { AccountDeactivatedException } from './account-deactivated.exception.js';
@@ -397,7 +398,13 @@ describe('Dezaktywacja opiekuna, reset hasła i logika panelu admina', () => {
       });
       const prisma = { user: { findFirst } } as unknown as PrismaService;
 
-      const service = new StudentsService(prisma);
+      const editions = {
+        currentTeamScope: vi
+          .fn()
+          .mockResolvedValue({ editionId: null, where: { editionId: null } }),
+      } as unknown as EditionsService;
+
+      const service = new StudentsService(prisma, editions);
       await service.getProfile('s-1');
 
       expect(findFirst.mock.calls[0][0].select.team.select.students.where).toEqual({

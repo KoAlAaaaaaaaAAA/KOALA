@@ -112,6 +112,28 @@ export class EditionsService {
     return toView(edition);
   }
 
+  /**
+   * Warunek „drużyna bieżącej edycji” dla zapytań o drużyny (KOALA-17):
+   * drużyny aktywnej edycji oraz te zgłoszone bez edycji (dołączą do
+   * najbliższej aktywowanej). Drużyny zakończonych edycji są pomijane –
+   * zostają w bazie jako archiwum. Zwraca też id aktywnej edycji.
+   */
+  async currentTeamScope(
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ editionId: string | null; where: Prisma.TeamWhereInput }> {
+    const active = await db.edition.findFirst({
+      where: { status: EditionStatus.ACTIVE },
+      select: { id: true },
+    });
+    const editionId = active?.id ?? null;
+    return {
+      editionId,
+      where: editionId
+        ? { OR: [{ editionId }, { editionId: null }] }
+        : { editionId: null },
+    };
+  }
+
   async create(dto: CreateEditionDto): Promise<EditionView> {
     const dates: EditionDates = {
       registrationStartsAt: new Date(dto.registrationStartsAt),
@@ -229,6 +251,12 @@ export class EditionsService {
         if (count === 0) {
           throw new EditionChangedConcurrentlyException();
         }
+        // Drużyny zgłoszone, gdy żadna edycja nie była aktywna, należą do
+        // nowej edycji (drużyny poprzedniej zostają przy niej – archiwum).
+        await tx.team.updateMany({
+          where: { editionId: null },
+          data: { editionId: id },
+        });
         return toView(await this.findOrThrow(tx, id));
       });
     } catch (error) {

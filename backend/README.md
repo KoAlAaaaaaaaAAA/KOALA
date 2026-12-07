@@ -52,7 +52,7 @@ Bez `RESEND_API_KEY` e-maile nie są wysyłane, tylko wypisywane w logach serwer
 | `POST /api/editions` | `{ name, registrationStartsAt, registrationEndsAt, endsAt, stages? }` – nowa edycja jako szkic (ORGANIZER, ADMIN) |
 | `PATCH /api/editions/:id` | Zmiana nazwy, dat i wybranych etapów (`stages: [{ kind, startsAt?, endsAt? }]`, `null` czyści datę); zakończonej nie można zmieniać (ORGANIZER, ADMIN) |
 | `DELETE /api/editions/:id` | Usunięcie szkicu (ORGANIZER, ADMIN) |
-| `POST /api/editions/:id/activate` | Szkic → aktywna; dotychczas aktywna edycja zostaje zakończona (archiwum) (ORGANIZER, ADMIN) |
+| `POST /api/editions/:id/activate` | Szkic → aktywna; dotychczas aktywna edycja zostaje zakończona (archiwum). Nauczyciel i uczeń widzą potem tylko drużyny nowej edycji; drużyny zgłoszone bez aktywnej edycji do niej dołączają (ORGANIZER, ADMIN) |
 | `POST /api/editions/:id/finish` | Aktywna → zakończona (ORGANIZER, ADMIN) |
 
 Uczeń z hasłem jednorazowym (`mustChangePassword: true`) dostaje token, który działa tylko na zmianę hasła (i `/api/auth/me`); inne endpointy zwracają 403 z `code: "PASSWORD_CHANGE_REQUIRED"`. Role sprawdza `@Roles(...)` razem z `JwtAuthGuard`.

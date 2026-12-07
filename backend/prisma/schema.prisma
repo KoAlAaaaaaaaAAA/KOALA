@@ -118,15 +118,25 @@ model Team {
   name       String
   categoryId String   @map("category_id") @db.Uuid
   teacherId  String   @map("teacher_id") @db.Uuid
+  /// Edycja, do której zgłoszono drużynę (KOALA-17). Nowa drużyna trafia do
+  /// aktywnej edycji; null – zgłoszona, gdy żadna nie była aktywna (dołączy
+  /// do najbliższej aktywowanej). Nauczyciel i uczeń widzą tylko drużyny
+  /// bieżącej edycji, starsze zostają w bazie jako archiwum.
+  editionId  String?  @map("edition_id") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   category TeamCategory @relation(fields: [categoryId], references: [id])
   teacher  User         @relation("TeamTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  edition  Edition?     @relation(fields: [editionId], references: [id], onDelete: Restrict)
   students User[]       @relation("TeamStudents")
 
-  @@unique([teacherId, categoryId, name])
+  /// Nazwa unikalna u nauczyciela w kategorii w ramach edycji – w nowej
+  /// edycji można użyć tej samej nazwy. W migracji indeks ma NULLS NOT
+  /// DISTINCT, więc działa też dla drużyn bez edycji.
+  @@unique([editionId, teacherId, categoryId, name])
   @@index([teacherId])
+  @@index([editionId])
   @@map("teams")
 }
 
@@ -189,6 +199,7 @@ model Edition {
   updatedAt            DateTime      @updatedAt @map("updated_at")
 
   stages EditionStage[]
+  teams  Team[]
 
   @@index([status])
   @@map("editions")
