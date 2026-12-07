@@ -54,7 +54,7 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
   sentMails.length = 0;
   const prisma = app.get(PrismaService);
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "users", "email_verification_tokens", "password_reset_tokens", "teams", "team_categories" CASCADE',
+    'TRUNCATE TABLE "users", "email_verification_tokens", "password_reset_tokens", "teams", "team_categories", "editions", "edition_stages" CASCADE',
   );
 }
 
