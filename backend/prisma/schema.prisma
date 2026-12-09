@@ -63,6 +63,7 @@ model User {
   team                    Team?                    @relation("TeamStudents", fields: [teamId], references: [id], onDelete: SetNull)
   /// Drużyny, których użytkownik jest opiekunem (rola TEACHER).
   teamsAsTeacher          Team[]                   @relation("TeamTeacher")
+  createdTasks            Task[]                   @relation("TaskCreator")
 
   @@index([teamId])
   @@map("users")
@@ -105,6 +106,7 @@ model TeamCategory {
   maxMembers Int    @map("max_members")
 
   teams Team[]
+  tasks Task[]
 
   @@map("team_categories")
 }
@@ -200,6 +202,7 @@ model Edition {
 
   stages EditionStage[]
   teams  Team[]
+  tasks  Task[]
 
   @@index([status])
   @@map("editions")
@@ -215,7 +218,45 @@ model EditionStage {
   endsAt    DateTime?        @map("ends_at")
 
   edition Edition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  tasks   Task[]
 
   @@unique([editionId, kind])
   @@map("edition_stages")
+}
+
+/// Typ zadania konkursowego (KOALA-98):
+/// - OPEN: zadanie otwarte (uczestnik przesyła rozwiązanie/załącznik, ocenia jury)
+/// - SHORT_ANSWER: zadanie z krótką odpowiedzią liczbową/tekstową (ma klucz)
+enum TaskType {
+  OPEN
+  SHORT_ANSWER
+
+  @@map("task_type")
+}
+
+/// Zadanie konkursowe przypisane do edycji, etapu i kategorii wiekowej (KOALA-18, KOALA-98).
+model Task {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String
+  content     String
+  type        TaskType
+  maxPoints   Int       @map("max_points")
+  /// Klucz odpowiedzi (wymagany dla SHORT_ANSWER; dla OPEN opcjonalne wytyczne dla jury).
+  answerKey   String?   @map("answer_key")
+  editionId   String    @map("edition_id") @db.Uuid
+  stageId     String    @map("stage_id") @db.Uuid
+  categoryId  String    @map("category_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  edition     Edition          @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  stage       EditionStage     @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  category    TeamCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdBy   User?        @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([editionId])
+  @@index([stageId])
+  @@index([categoryId])
+  @@map("tasks")
 }
