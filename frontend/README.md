@@ -99,10 +99,39 @@ npm run lint
 npm run build
 ```
 
+### Testy jednostkowe (Vitest)
+
+```bash
+npm test             # jednorazowo (tak jak w CI)
+npm run test:watch   # w trybie obserwowania zmian
+```
+
+Testy w `tests/unit/` nie potrzebują backendu (`fetch` jest podmieniany). Sprawdzają funkcje pomocnicze (`admin-helpers`, `lib/*`), trasy proxy API Next.js (whitelista endpointów, ochrona przed obcym `origin`, ciasteczka sesji `HttpOnly`, kasowanie sesji przy 401 i dezaktywacji) oraz komponenty w jsdom: walidację formularzy logowania, rejestracji, hasła ucznia i nowej drużyny, przekierowania panelu ucznia i wylogowanie.
+
+### Testy E2E (Playwright)
+
+Testy w katalogu `e2e/` klikają po prawdziwej aplikacji (frontend + backend + baza), w przeglądarce Chromium:
+
+```bash
+docker compose up -d --build      # w katalogu głównym repozytorium
+cd frontend
+npx playwright install chromium   # jednorazowo
+npm run test:e2e                  # albo npm run test:e2e:ui (tryb interaktywny)
+```
+
+Obejmują rejestrację i aktywację konta nauczyciela (także ponowne wysłanie linku), logowanie (także administratora), reset hasła nauczyciela i ucznia, ochronę stron wymagających zalogowania, zakładanie drużyn i kont uczniów, pierwsze logowanie ucznia ze zmianą hasła jednorazowego, zmianę hasła z panelu ucznia, panel administratora (zakładki, wyszukiwanie, filtry, szczegóły, dezaktywacja i przywracanie kont nauczyciela i ucznia) oraz stronę RODO.
+
+- Linki z e-maili (aktywacja, reset hasła) testy wystawiają bezpośrednio w bazie, a konto administratora zakładają w niej same.
+- Wszystkie konta testowe mają adresy `@e2e.koala.test` i są usuwane przed testami i po nich – pozostałe dane w lokalnej bazie zostają.
+- Zmienne: `E2E_BASE_URL` (domyślnie `http://localhost:3001`), `E2E_DATABASE_URL` (domyślnie baza z `docker-compose.yml` na porcie 5433).
+- Raport z nieudanych testów (zrzuty ekranu, ślady): `npx playwright show-report`.
+
 ## Struktura projektu
 
 ```text
 frontend/
+├── e2e/                            # Testy E2E (Playwright), pomocnicze dane w e2e/support/
+├── tests/unit/                     # Testy jednostkowe (Vitest)
 ├── src/
 │   ├── app/
 │   │   ├── admin/                  # Panel administratora (tabela/drzewo, filtry, szczegóły uczestnika)

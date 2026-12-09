@@ -73,6 +73,7 @@ jobs:
         run: npm run test:e2e
 
   frontend:
+    # Nazwa jak w wymaganym checku ochrony gałęzi main.
     name: Frontend (lint, build)
     runs-on: ubuntu-latest
     defaults:
@@ -99,8 +100,42 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Unit tests
+        run: npm test
+
       - name: Build
         run: npm run build
+
+      # Testy E2E (Playwright) na całym systemie z docker compose.
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Start KOALA (docker compose)
+        working-directory: .
+        run: docker compose up -d --build --wait
+
+      - name: Wait for backend and frontend
+        run: |
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/api/health
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:3001/login
+
+      - name: E2E tests
+        run: npm run test:e2e
+        env:
+          CI: true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+
+      - name: Logs of containers
+        if: failure()
+        working-directory: .
+        run: docker compose logs --no-color
 
   docker:
     name: Docker (build images)
