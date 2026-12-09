@@ -22,8 +22,24 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3001',
     locale: 'pl-PL',
+    actionTimeout: 10_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: /edycje\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // Testy edycji (KOALA-145) zmieniają aktywną edycję, która dotyczy
+    // wszystkich drużyn – uruchamiamy je osobno, po pozostałych testach.
+    {
+      name: 'edycje',
+      testMatch: /edycje\.spec\.ts/,
+      dependencies: ['chromium'],
+      fullyParallel: false,
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
 });

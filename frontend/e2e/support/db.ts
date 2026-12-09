@@ -10,6 +10,14 @@
  * sprzątanie usuwa tylko dane z testów – reszta lokalnej bazy zostaje.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { Client } from 'pg';
 
 export const DATABASE_URL =
@@ -22,6 +30,8 @@ export const E2E_DOMAIN = 'e2e.koala.test';
 export const ADMIN_EMAIL = `admin@${E2E_DOMAIN}`;
 export const ADMIN_PASSWORD = 'E2eAdmin2026!';
 export const TEACHER_PASSWORD = 'E2eNauczyciel2026!';
+export const ORGANIZER_EMAIL = `organizator@${E2E_DOMAIN}`;
+export const ORGANIZER_PASSWORD = 'E2eOrganizator2026!';
 
 // Skróty Argon2id powyższych haseł (jak `hashPassword` w backendzie),
 // żeby testy frontendu nie potrzebowały natywnego modułu argon2.
@@ -29,6 +39,8 @@ const ADMIN_PASSWORD_HASH =
   '$argon2id$v=19$m=65536,t=3,p=4$MAGkHIWSBxiFumMmwuMVcg$4K8AuA8wTkzY7BpWh4nyzMCpiggq8wv+vubffacvT50';
 const TEACHER_PASSWORD_HASH =
   '$argon2id$v=19$m=65536,t=3,p=4$zlIcxNLS2sHNpihFGeirAQ$HkhL6cD66V1OqgFDWWisgrqKAZi1LX1RRvnGFTKKIfc';
+const ORGANIZER_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,t=3,p=4$6iXToJ9qYJyKFFmluS4dZA$3PCpsnA6zvBVkfW4g3DVfYfXVLIAsE5XT9iWLElx/u8';
 
 /** Kategorie jak w migracji `teams_management` (testy backendu je czyszczą). */
 const CATEGORIES = [
@@ -83,6 +95,12 @@ export function seedBaseData(): Promise<void> {
                           email_verified_at, updated_at)
        VALUES ($1, $2, $3, 'ADMIN', 'Adam', 'Testowy', now(), now())`,
       [randomUUID(), ADMIN_EMAIL, ADMIN_PASSWORD_HASH],
+    );
+    await db.query(
+      `INSERT INTO users (id, email, password_hash, role, first_name, last_name,
+                          email_verified_at, updated_at)
+       VALUES ($1, $2, $3, 'ORGANIZER', 'Olga', 'Testowa', now(), now())`,
+      [randomUUID(), ORGANIZER_EMAIL, ORGANIZER_PASSWORD_HASH],
     );
   });
 }
@@ -188,3 +206,74 @@ export const issueVerificationToken = (email: string) =>
  */
 export const issuePasswordResetToken = (emailOrLogin: string) =>
   issueToken('password_reset_tokens', emailOrLogin);
+
+/**
+ * Edycje konkursu (KOALA-17) są globalne: aktywacja edycji testowej kończy
+ * bieżącą i przypina do niej drużyny bez edycji. Przed testami zapisujemy
+ * ten stan, a po nich go przywracamy i usuwamy edycje testowe, żeby testy
+ * nie zmieniały lokalnej bazy. Zapis trafia też do pliku, więc przerwane
+ * uruchomienie zostanie posprzątane przy następnym.
+ */
+export const E2E_EDITION_PREFIX = 'E2E ';
+
+// Playwright uruchamiamy z katalogu frontend (npm run test:e2e).
+const SNAPSHOT_FILE = join(
+  process.cwd(),
+  'node_modules/.cache/koala-e2e/editions-snapshot.json',
+);
+
+interface EditionsSnapshot {
+  activeEditionId: string | null;
+  teamsWithoutEdition: string[];
+}
+
+export function snapshotEditions(): Promise<void> {
+  return withDb(async (db) => {
+    const active = await db.query<{ id: string }>(
+      `SELECT id FROM editions WHERE status = 'ACTIVE' AND name NOT LIKE $1`,
+      [`${E2E_EDITION_PREFIX}%`],
+    );
+    const teams = await db.query<{ id: string }>(
+      'SELECT id FROM teams WHERE edition_id IS NULL',
+    );
+    const snapshot: EditionsSnapshot = {
+      activeEditionId: active.rows[0]?.id ?? null,
+      teamsWithoutEdition: teams.rows.map((t) => t.id),
+    };
+    mkdirSync(dirname(SNAPSHOT_FILE), { recursive: true });
+    writeFileSync(SNAPSHOT_FILE, JSON.stringify(snapshot));
+  });
+}
+
+/** Usuwa edycje testowe i przywraca zapisany stan (wywołać po cleanupTestData). */
+export function restoreEditions(): Promise<void> {
+  if (!existsSync(SNAPSHOT_FILE)) return Promise.resolve();
+  const snapshot = JSON.parse(
+    readFileSync(SNAPSHOT_FILE, 'utf8'),
+  ) as EditionsSnapshot;
+  return withDb(async (db) => {
+    await db.query('BEGIN');
+    try {
+      await db.query(
+        'UPDATE teams SET edition_id = NULL WHERE id = ANY($1::uuid[])',
+        [snapshot.teamsWithoutEdition],
+      );
+      await db.query('DELETE FROM editions WHERE name LIKE $1', [
+        `${E2E_EDITION_PREFIX}%`,
+      ]);
+      if (snapshot.activeEditionId) {
+        await db.query(
+          `UPDATE editions SET status = 'ACTIVE', finished_at = NULL
+           WHERE id = $1 AND NOT EXISTS
+             (SELECT 1 FROM editions WHERE status = 'ACTIVE')`,
+          [snapshot.activeEditionId],
+        );
+      }
+      await db.query('COMMIT');
+    } catch (error) {
+      await db.query('ROLLBACK');
+      throw error;
+    }
+    rmSync(SNAPSHOT_FILE);
+  });
+}
