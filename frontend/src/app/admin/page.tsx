@@ -146,6 +146,11 @@ export default function AdminPage() {
           return;
         }
 
+        if (user.role === "ORGANIZER") {
+          router.replace("/organizer");
+          return;
+        }
+
         if (user.role !== "ADMIN") {
           router.replace("/dashboard");
           return;

@@ -58,6 +58,11 @@ export default function DashboardPage() {
           return;
         }
 
+        if (user?.role === "ORGANIZER") {
+          router.replace("/organizer");
+          return;
+        }
+
         setTeacher(user);
       } catch (err) {
         setError(

@@ -63,8 +63,13 @@ function LoginContent() {
         password,
       });
 
+      const role = result?.user?.role;
       const target =
-        result?.user?.role === 'ADMIN' ? '/admin' : '/dashboard';
+        role === 'ADMIN'
+          ? '/admin'
+          : role === 'ORGANIZER'
+            ? '/organizer'
+            : '/dashboard';
       router.replace(target);
       router.refresh();
     } catch (err) {
