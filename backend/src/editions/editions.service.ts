@@ -211,6 +211,13 @@ export class EditionsService {
 
   /** Usunąć można tylko szkic – aktywna i zakończona edycja mają dane. */
   async remove(id: string): Promise<void> {
+    const taskCount = await this.prisma.task.count({ where: { editionId: id } });
+    if (taskCount > 0) {
+      throw new ConflictException(
+        'Nie można usunąć edycji, która ma przypisane zadania. Usuń najpierw zadania.',
+      );
+    }
+
     const { count } = await this.prisma.edition.deleteMany({
       where: { id, status: EditionStatus.DRAFT },
     });
