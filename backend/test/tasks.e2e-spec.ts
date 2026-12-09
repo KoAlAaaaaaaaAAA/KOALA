@@ -50,7 +50,7 @@ describe('Zadania konkursowe (e2e)', () => {
   beforeEach(async () => {
     await resetDatabase(app);
 
-    const organizer = await createOrganizer(prisma);
+    const organizer = await createOrganizer(app);
     organizerToken = await login(organizer.email!, ORGANIZER_PASSWORD);
 
     const editorEmail = 'editor@koala.pl';
@@ -67,7 +67,7 @@ describe('Zadania konkursowe (e2e)', () => {
     });
     editorToken = await login(editorEmail, ORGANIZER_PASSWORD);
 
-    const teacher = await createTeacher(prisma);
+    const teacher = await createTeacher(app);
     teacherToken = await login(teacher.email!, TEACHER_PASSWORD);
 
     const category = await prisma.teamCategory.create({
