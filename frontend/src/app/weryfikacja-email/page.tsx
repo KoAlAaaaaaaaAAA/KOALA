@@ -1,12 +1,14 @@
 'use client';
 
 import {
+  Suspense,
   useEffect,
   useRef,
   useState,
 } from 'react';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { verifyEmail } from '@/lib/auth-client';
 
 type Status =
@@ -15,27 +17,30 @@ type Status =
   | 'error';
 
 export default function VerifyEmailPage() {
-  const [status, setStatus] =
-    useState<Status>('loading');
+  return (
+    <Suspense fallback={null}>
+      <VerifyEmailContent />
+    </Suspense>
+  );
+}
 
-  const [error, setError] = useState('');
+function VerifyEmailContent() {
+  const token = useSearchParams().get('token');
+
+  const [status, setStatus] = useState<Status>(
+    token ? 'loading' : 'error',
+  );
+
+  const [error, setError] = useState(
+    token ? '' : 'Brak tokenu weryfikacyjnego w adresie.',
+  );
 
   const requestRef = useRef<
     Promise<void> | null
   >(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(
-      window.location.search
-    );
-
-    const token = params.get('token');
-
     if (!token) {
-      setStatus('error');
-      setError(
-        'Brak tokenu weryfikacyjnego w adresie.'
-      );
       return;
     }
 
@@ -68,7 +73,7 @@ export default function VerifyEmailPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [token]);
 
   return (
     <main className="auth-page">
