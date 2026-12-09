@@ -121,7 +121,10 @@ npm run test:e2e                  # albo npm run test:e2e:ui (tryb interaktywny)
 
 Obejmują rejestrację i aktywację konta nauczyciela (także ponowne wysłanie linku), logowanie (także administratora), reset hasła nauczyciela i ucznia, ochronę stron wymagających zalogowania, zakładanie drużyn i kont uczniów, pierwsze logowanie ucznia ze zmianą hasła jednorazowego, zmianę hasła z panelu ucznia, panel administratora (zakładki, wyszukiwanie, filtry, szczegóły, dezaktywacja i przywracanie kont nauczyciela i ucznia) oraz stronę RODO.
 
-- Linki z e-maili (aktywacja, reset hasła) testy wystawiają bezpośrednio w bazie, a konto administratora zakładają w niej same.
+Osobny projekt `edycje` (`e2e/edycje.spec.ts`, KOALA-145) sprawdza edycje konkursu (KOALA-17): aktywacja nowej edycji archiwizuje drużyny poprzedniej bez ich usuwania i bez wylogowania nauczyciela i ucznia, drużyna zgłoszona bez aktywnej edycji dołącza do najbliższej aktywowanej, a panel administratora pokazuje i filtruje drużyny według edycji. Edycje zakłada i przełącza organizator przez API backendu (`E2E_API_URL`, domyślnie `http://localhost:3000/api`). Projekt uruchamia się po pozostałych testach, bo zmienia aktywną edycję wspólną dla wszystkich drużyn.
+
+- Linki z e-maili (aktywacja, reset hasła) testy wystawiają bezpośrednio w bazie, a konta administratora i organizatora zakładają w niej same.
+- Edycje testowe (nazwy od `E2E `) są usuwane po testach, a aktywna edycja i drużyny bez edycji z lokalnej bazy wracają do stanu sprzed testów.
 - Wszystkie konta testowe mają adresy `@e2e.koala.test` i są usuwane przed testami i po nich – pozostałe dane w lokalnej bazie zostają.
 - Zmienne: `E2E_BASE_URL` (domyślnie `http://localhost:3001`), `E2E_DATABASE_URL` (domyślnie baza z `docker-compose.yml` na porcie 5433).
 - Raport z nieudanych testów (zrzuty ekranu, ślady): `npx playwright show-report`.
