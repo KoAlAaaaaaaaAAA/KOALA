@@ -64,6 +64,12 @@ export class TasksController {
     return this.tasks.list(query, user.role);
   }
 
+  @Get('categories')
+  @UseGuards(JwtAuthGuard)
+  categories(): Promise<Array<{ id: string; name: string }>> {
+    return this.tasks.listCategories();
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   findOne(

@@ -80,6 +80,13 @@ const STAFF_ROLES: ReadonlySet<Role> = new Set([
 export class TasksService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async listCategories(): Promise<Array<{ id: string; name: string }>> {
+    return this.prisma.teamCategory.findMany({
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
   async create(dto: CreateTaskDto, createdById: string): Promise<TaskView> {
     const editionId = await this.resolveEditionId(dto.editionId);
     const stageId = await this.resolveStageId(editionId, dto.stageKind);
