@@ -87,27 +87,34 @@ function OrganizerEditionsContent() {
     [router],
   );
 
-  const loadEditions = useCallback(async () => {
-    setLoadingList(true);
-    setListError("");
-    try {
-      const data = await apiJson<Edition[]>("/api/editions");
-      setEditions(Array.isArray(data) ? data : []);
-    } catch (err) {
-      handleApiError(err as Error);
-    } finally {
-      setLoadingList(false);
-    }
-  }, [handleApiError]);
-
   useEffect(() => {
     if (!user) return;
-    loadEditions();
+    let active = true;
+
+    apiJson<Edition[]>("/api/editions")
+      .then((data) => {
+        if (active) {
+          setEditions(Array.isArray(data) ? data : []);
+          setListError("");
+        }
+      })
+      .catch((err: Error) => {
+        if (active) {
+          handleApiError(err);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingList(false);
+        }
+      });
+
     return () => {
+      active = false;
       setActionMessage("");
       setListError("");
     };
-  }, [user, loadEditions]);
+  }, [user, handleApiError]);
 
   function handleSelectFilter(next: StatusFilter) {
     const url =
@@ -153,7 +160,8 @@ function OrganizerEditionsContent() {
       }
 
       setConfirmAction(null);
-      await loadEditions();
+      const fresh = await apiJson<Edition[]>("/api/editions");
+      setEditions(Array.isArray(fresh) ? fresh : []);
     } catch (err) {
       setConfirmAction(null);
       handleApiError(err as Error);
@@ -274,9 +282,8 @@ function OrganizerEditionsContent() {
               return (
                 <article
                   key={edition.id}
-                  className={`${styles.editionRow} ${
-                    edition.status === "ACTIVE" ? styles.editionRowActive : ""
-                  }`}
+                  className={`${styles.editionRow} ${edition.status === "ACTIVE" ? styles.editionRowActive : ""
+                    }`}
                 >
                   <div className={styles.cardTopRow}>
                     <div className={styles.editionTitleGroup}>
