@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
   AuthError,
@@ -14,24 +14,28 @@ const DEACTIVATED_MESSAGE =
   'Konto zostało dezaktywowane przez administratora. Skontaktuj się z organizatorem konkursu.';
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginContent />
+    </Suspense>
+  );
+}
+
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() =>
+    searchParams.get('reason') === 'deactivated' ? DEACTIVATED_MESSAGE : '',
+  );
   const [message, setMessage] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [resendLoading, setResendLoading] =
     useState(false);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('reason') === 'deactivated') {
-      setError(DEACTIVATED_MESSAGE);
-    }
-  }, []);
 
   async function handleSubmit() {
     setError('');
