@@ -195,3 +195,48 @@ export type AdminUserDetails = {
     };
   } | null;
 };
+
+// --- Edycje konkursu (KOALA-17) ---
+
+export type EditionStageKind =
+  | "STAGE_I_SERIES_1"
+  | "STAGE_I_SERIES_2"
+  | "STAGE_II"
+  | "STAGE_III";
+
+export type EditionStage = {
+  kind: EditionStageKind;
+  name: string;
+  startsAt: string | null;
+  endsAt: string | null;
+};
+
+export type Edition = {
+  id: string;
+  name: string;
+  status: EditionStatus;
+  registrationStartsAt: string;
+  registrationEndsAt: string;
+  endsAt: string;
+  activatedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  stages: EditionStage[];
+};
+
+export type EditionStagePayload = {
+  kind: EditionStageKind;
+  startsAt?: string | null;
+  endsAt?: string | null;
+};
+
+export type CreateEditionPayload = {
+  name: string;
+  registrationStartsAt: string;
+  registrationEndsAt: string;
+  endsAt: string;
+  stages?: EditionStagePayload[];
+};
+
+export type UpdateEditionPayload = Partial<CreateEditionPayload>;
