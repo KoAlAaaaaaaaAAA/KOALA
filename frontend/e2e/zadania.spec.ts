@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loginTeacher } from './support/auth';
+import { expectTeacherDashboard, loginTeacher } from './support/auth';
 import {
   ORGANIZER_EMAIL,
   ORGANIZER_PASSWORD,
@@ -33,7 +33,7 @@ test.describe('Baza zadań (KOALA-18)', () => {
     await expect(page).toHaveURL(/\/organizer\/tasks\/new$/);
 
     await page.getByLabel('Edycja konkursu').selectOption(draftEdition.id);
-    await page.getByLabel('Typ zadania').selectOption('SHORT_ANSWER');
+    await page.locator('form').getByLabel('Typ zadania').selectOption('SHORT_ANSWER');
     await page.getByLabel('Maksymalna liczba punktów').fill('15');
     await page.getByLabel('Tytuł zadania').fill(initialTitle);
     await page
@@ -84,6 +84,7 @@ test.describe('Baza zadań (KOALA-18)', () => {
     await createTeacher({ email: teacherEmail });
 
     await loginTeacher(page, teacherEmail, TEACHER_PASSWORD);
+    await expectTeacherDashboard(page);
     await page.goto('/organizer/tasks');
     await expect(page).toHaveURL(/\/dashboard$/);
   });
