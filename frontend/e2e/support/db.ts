@@ -258,6 +258,10 @@ export function restoreEditions(): Promise<void> {
         'UPDATE teams SET edition_id = NULL WHERE id = ANY($1::uuid[])',
         [snapshot.teamsWithoutEdition],
       );
+      await db.query(
+        'DELETE FROM tasks WHERE edition_id IN (SELECT id FROM editions WHERE name LIKE $1)',
+        [`${E2E_EDITION_PREFIX}%`],
+      );
       await db.query('DELETE FROM editions WHERE name LIKE $1', [
         `${E2E_EDITION_PREFIX}%`,
       ]);

@@ -240,3 +240,56 @@ export type CreateEditionPayload = {
 };
 
 export type UpdateEditionPayload = Partial<CreateEditionPayload>;
+
+// --- Zadania konkursowe (KOALA-18) ---
+
+export type TaskType = "OPEN" | "SHORT_ANSWER";
+
+export type TaskCategoryOption = {
+  id: string;
+  name: string;
+};
+
+export type TaskItem = {
+  id: string;
+  title: string;
+  content: string;
+  type: TaskType;
+  maxPoints: number;
+  answerKey?: string | null;
+  published: boolean;
+  edition: {
+    id: string;
+    name: string;
+    status: EditionStatus;
+  };
+  stage: {
+    id: string;
+    kind: EditionStageKind;
+    startsAt: string | null;
+    endsAt: string | null;
+  };
+  category: TaskCategoryOption;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PaginatedTasks = {
+  items: TaskItem[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type CreateTaskPayload = {
+  title: string;
+  content: string;
+  type: TaskType;
+  maxPoints: number;
+  answerKey?: string | null;
+  editionId?: string;
+  stageKind: EditionStageKind;
+  categoryId: string;
+};
+
+export type UpdateTaskPayload = Partial<CreateTaskPayload>;

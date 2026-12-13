@@ -296,6 +296,12 @@ function OrganizerEditionsContent() {
                     </div>
 
                     <div className={styles.editionActions}>
+                      <Link
+                        href={`/organizer/tasks?editionId=${edition.id}`}
+                        className={styles.secondaryButton}
+                      >
+                        Zadania
+                      </Link>
                       {edition.status === "DRAFT" && (
                         <>
                           <button

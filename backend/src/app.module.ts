@@ -7,6 +7,7 @@ import { MailModule } from './mail/mail.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StudentsModule } from './students/students.module.js';
+import { TasksModule } from './tasks/tasks.module.js';
 import { TeamsModule } from './teams/teams.module.js';
 
 @Module({
@@ -19,6 +20,7 @@ import { TeamsModule } from './teams/teams.module.js';
     TeamsModule,
     AdminModule,
     EditionsModule,
+    TasksModule,
   ],
   controllers: [HealthController],
 })

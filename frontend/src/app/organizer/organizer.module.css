@@ -505,11 +505,13 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .field {
   display: grid;
   gap: 6px;
+  align-content: start;
   font-size: 14px;
   font-weight: 700;
   color: #233b32;
@@ -700,4 +702,67 @@
   .editionRow {
     padding: 20px;
   }
+}
+
+/* ZADANIA KONKURSOWE */
+
+.filtersBar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 20px;
+}
+
+.textarea {
+  width: 100%;
+  min-height: 150px;
+  padding: 10px 12px;
+  border: 1px solid #a3afba;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #233b32;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.textarea:focus-visible {
+  outline: 2px solid #87a1e6;
+  outline-offset: 2px;
+}
+
+.taskExcerpt {
+  margin: 0;
+  color: #617068;
+  font-size: 14px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.taskContentPreview {
+  margin: 0;
+  padding: 18px;
+  border: 1px solid #e1e4ef;
+  border-radius: 12px;
+  background: #fafcfb;
+  color: #233b32;
+  font-size: 15px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.paginationRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  flex-wrap: wrap;
 }

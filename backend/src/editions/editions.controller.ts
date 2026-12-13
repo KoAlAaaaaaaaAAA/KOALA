@@ -55,14 +55,16 @@ export class EditionsController {
 
   /** GET /api/editions?status= – wszystkie edycje: aktywna, szkice, archiwum. */
   @Get()
-  @ManageEditions()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ORGANIZER, Role.CONTENT_EDITOR, Role.ADMIN)
   list(@Query() query: ListEditionsQueryDto): Promise<EditionView[]> {
     return this.editions.list(query.status);
   }
 
   /** GET /api/editions/:id */
   @Get(':id')
-  @ManageEditions()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ORGANIZER, Role.CONTENT_EDITOR, Role.ADMIN)
   get(@Param('id', EditionIdPipe) id: string): Promise<EditionView> {
     return this.editions.get(id);
   }

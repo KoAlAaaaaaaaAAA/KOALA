@@ -63,6 +63,7 @@ export function useOrganizerAuth() {
 
         if (
           currentUser.role !== "ORGANIZER" &&
+          currentUser.role !== "CONTENT_EDITOR" &&
           currentUser.role !== "ADMIN"
         ) {
           router.replace("/dashboard");
@@ -120,29 +121,45 @@ export function OrganizerShell({
 
   const isDashboard = pathname === "/organizer";
   const isEditions = pathname.startsWith("/organizer/editions");
+  const isTasks = pathname.startsWith("/organizer/tasks");
+  const canManageEditions =
+    user.role === "ORGANIZER" || user.role === "ADMIN";
 
   return (
     <div className={styles.page}>
       <header className={styles.navbar}>
         <div className={styles.brandGroup}>
-          <Link href="/organizer" className={styles.logo}>
+          <Link
+            href={canManageEditions ? "/organizer" : "/organizer/tasks"}
+            className={styles.logo}
+          >
             KOALA
           </Link>
           <span className={styles.appName}>Panel organizatora</span>
         </div>
 
         <nav className={styles.navLinks} aria-label="Nawigacja organizatora">
+          {canManageEditions && (
+            <>
+              <Link
+                href="/organizer"
+                className={`${styles.navLink} ${isDashboard ? styles.navLinkActive : ""}`}
+              >
+                Panel główny
+              </Link>
+              <Link
+                href="/organizer/editions"
+                className={`${styles.navLink} ${isEditions ? styles.navLinkActive : ""}`}
+              >
+                Edycje konkursu
+              </Link>
+            </>
+          )}
           <Link
-            href="/organizer"
-            className={`${styles.navLink} ${isDashboard ? styles.navLinkActive : ""}`}
+            href="/organizer/tasks"
+            className={`${styles.navLink} ${isTasks ? styles.navLinkActive : ""}`}
           >
-            Panel główny
-          </Link>
-          <Link
-            href="/organizer/editions"
-            className={`${styles.navLink} ${isEditions ? styles.navLinkActive : ""}`}
-          >
-            Edycje konkursu
+            Baza zadań
           </Link>
           {user.role === "ADMIN" && (
             <Link href="/admin" className={styles.navLink}>

@@ -69,7 +69,9 @@ function LoginContent() {
           ? '/admin'
           : role === 'ORGANIZER'
             ? '/organizer'
-            : '/dashboard';
+            : role === 'CONTENT_EDITOR'
+              ? '/organizer/tasks'
+              : '/dashboard';
       router.replace(target);
       router.refresh();
     } catch (err) {
