@@ -63,6 +63,11 @@ export default function DashboardPage() {
           return;
         }
 
+        if (user?.role === "CONTENT_EDITOR") {
+          router.replace("/organizer/tasks");
+          return;
+        }
+
         setTeacher(user);
       } catch (err) {
         setError(
