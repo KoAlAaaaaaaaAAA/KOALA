@@ -28,45 +28,47 @@ test.describe('Baza zadań (KOALA-18)', () => {
     await page.getByRole('link', { name: 'Baza zadań' }).click();
     await expect(page).toHaveURL(/\/organizer\/tasks$/);
 
+    const main = page.getByRole('main');
+
     // Przejście do edytora nowego zadania
-    await page.getByRole('link', { name: '+ Nowe zadanie' }).click();
+    await main.getByRole('link', { name: '+ Nowe zadanie' }).click();
     await expect(page).toHaveURL(/\/organizer\/tasks\/new$/);
 
-    await page.getByLabel('Edycja konkursu').selectOption(draftEdition.id);
-    await page.locator('form').getByLabel('Typ zadania').selectOption('SHORT_ANSWER');
-    await page.getByLabel('Maksymalna liczba punktów').fill('15');
-    await page.getByLabel('Tytuł zadania').fill(initialTitle);
-    await page
+    await main.getByLabel('Edycja konkursu').selectOption(draftEdition.id);
+    await main.getByLabel('Typ zadania').selectOption('SHORT_ANSWER');
+    await main.getByLabel('Maksymalna liczba punktów').fill('15');
+    await main.getByLabel('Tytuł zadania').fill(initialTitle);
+    await main
       .getByLabel('Treść polecenia')
       .fill('Oblicz sumę pierwszych pięciu liczb pierwszych.');
-    await page.getByLabel(/Klucz odpowiedzi/).fill('28');
+    await main.getByLabel(/Klucz odpowiedzi/).fill('28');
 
-    await page.getByRole('button', { name: 'Utwórz zadanie' }).click();
+    await main.getByRole('button', { name: 'Utwórz zadanie' }).click();
 
     // Podgląd nowo utworzonego zadania
     await expect(page).toHaveURL(/\/organizer\/tasks\/[0-9a-f-]+$/);
-    await expect(page.getByRole('heading', { name: initialTitle })).toBeVisible();
-    await expect(page.getByText('28', { exact: true })).toBeVisible();
-    await expect(page.getByText('15 pkt')).toBeVisible();
+    await expect(main.getByRole('heading', { name: initialTitle })).toBeVisible();
+    await expect(main.getByText('28', { exact: true })).toBeVisible();
+    await expect(main.getByText('15 pkt')).toBeVisible();
 
     // Edycja zadania
-    await page.getByRole('link', { name: 'Edytuj zadanie' }).click();
+    await main.getByRole('link', { name: 'Edytuj zadanie' }).click();
     await expect(page).toHaveURL(/\/organizer\/tasks\/[0-9a-f-]+\/edit$/);
 
-    await page.getByLabel('Tytuł zadania').fill(updatedTitle);
-    await page.getByLabel('Maksymalna liczba punktów').fill('20');
-    await page.getByRole('button', { name: 'Zapisz zmiany' }).click();
+    await main.getByLabel('Tytuł zadania').fill(updatedTitle);
+    await main.getByLabel('Maksymalna liczba punktów').fill('20');
+    await main.getByRole('button', { name: 'Zapisz zmiany' }).click();
 
     await expect(page).toHaveURL(/\/organizer\/tasks\/[0-9a-f-]+$/);
-    await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
-    await expect(page.getByText('20 pkt')).toBeVisible();
+    await expect(main.getByRole('heading', { name: updatedTitle })).toBeVisible();
+    await expect(main.getByText('20 pkt')).toBeVisible();
 
     // Powrót na listę, filtrowanie i usunięcie
-    await page.getByRole('link', { name: '← Baza zadań' }).click();
+    await main.getByRole('link', { name: '← Baza zadań' }).click();
     await expect(page).toHaveURL(/\/organizer\/tasks$/);
 
-    await page.getByLabel('Szukaj').fill(updatedTitle);
-    const taskCard = page.locator('article').filter({ hasText: updatedTitle });
+    await main.getByLabel('Szukaj').fill(updatedTitle);
+    const taskCard = main.locator('article').filter({ hasText: updatedTitle });
     await expect(taskCard).toBeVisible();
 
     await taskCard.getByRole('button', { name: 'Usuń' }).click();
@@ -75,7 +77,7 @@ test.describe('Baza zadań (KOALA-18)', () => {
       .getByRole('button', { name: 'Usuń zadanie' })
       .click();
 
-    await expect(page.getByText(`Zadanie „${updatedTitle}” zostało usunięte.`)).toBeVisible();
+    await expect(main.getByText(`Zadanie „${updatedTitle}” zostało usunięte.`)).toBeVisible();
     await expect(taskCard).toHaveCount(0);
   });
 
