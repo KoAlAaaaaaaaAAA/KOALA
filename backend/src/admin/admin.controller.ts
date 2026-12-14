@@ -22,6 +22,7 @@ import {
   type AdminTeacherRow,
   type AdminTeamRow,
   type AdminUserDetails,
+  type AdminUserListItem,
   AdminService,
   type Paginated,
   UserNotFoundException,
@@ -31,6 +32,7 @@ import {
   ListSchoolsQueryDto,
   ListTeachersQueryDto,
   ListTeamsQueryDto,
+  ListUsersQueryDto,
 } from './dto/admin.dto.js';
 
 /** Niepoprawne id w ścieżce traktujemy jak nieistniejące konto (404). */
@@ -80,6 +82,14 @@ export class AdminController {
   @Get('teams')
   teams(@Query() query: ListTeamsQueryDto): Promise<Paginated<AdminTeamRow>> {
     return this.admin.listTeams(query);
+  }
+
+  /** GET /api/admin/users?page&pageSize&search&role&status&sort (KOALA-148) */
+  @Get('users')
+  users(
+    @Query() query: ListUsersQueryDto,
+  ): Promise<Paginated<AdminUserListItem>> {
+    return this.admin.listUsers(query);
   }
 
   /** GET /api/admin/users/:id – szczegóły konta (nauczyciel, uczeń, inne role). */

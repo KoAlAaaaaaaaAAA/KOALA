@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsEnum,
   IsIn,
   IsInt,
   IsOptional,
@@ -10,6 +11,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { Role } from '../../generated/prisma/client.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -121,6 +123,29 @@ export class ListTeamsQueryDto extends PaginationQueryDto {
     message: `Status musi być jednym z: ${TEAM_ACCOUNT_STATUSES.join(', ')}.`,
   })
   status?: TeamAccountStatus;
+
+  @IsOptional()
+  @IsIn(SORT_OPTIONS, {
+    message: `Sortowanie musi być jednym z: ${SORT_OPTIONS.join(', ')}.`,
+  })
+  sort: SortOption = 'name';
+}
+
+/** GET /api/admin/users – wszystkie konta w systemie (KOALA-148). */
+export class ListUsersQueryDto extends PaginationQueryDto {
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsEnum(Role, {
+    message: `Rola musi być jedną z: ${Object.values(Role).join(', ')}.`,
+  })
+  role?: Role;
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsIn(TEACHER_STATUSES, {
+    message: `Status musi być jednym z: ${TEACHER_STATUSES.join(', ')}.`,
+  })
+  status?: TeacherStatus;
 
   @IsOptional()
   @IsIn(SORT_OPTIONS, {
