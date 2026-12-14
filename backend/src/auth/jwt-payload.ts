@@ -16,5 +16,8 @@ export interface JwtPayload {
   pwdChange?: boolean;
 }
 
-/** Użytkownik dołączany do żądania przez JwtAuthGuard. */
-export type AuthUser = JwtPayload;
+/**
+ * Użytkownik dołączany do żądania przez JwtAuthGuard: `role` to rola główna,
+ * `roles` – wszystkie role konta z bazy (KOALA-150).
+ */
+export type AuthUser = JwtPayload & { roles: Role[] };

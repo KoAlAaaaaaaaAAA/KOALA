@@ -34,7 +34,13 @@ export interface StudentLoginResult {
   accessToken: string;
   tokenType: 'Bearer';
   mustChangePassword: boolean;
-  user: { id: string; firstName: string; login: string; role: Role };
+  user: {
+    id: string;
+    firstName: string;
+    login: string;
+    role: Role;
+    roles: Role[];
+  };
 }
 
 @Injectable()
@@ -116,6 +122,7 @@ export class AuthService {
         firstName: user.firstName,
         login: user.login,
         role: user.role,
+        roles: user.roles,
       },
     };
   }

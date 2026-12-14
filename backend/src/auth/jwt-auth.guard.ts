@@ -52,6 +52,7 @@ export class JwtAuthGuard implements CanActivate {
       where: { id: payload.sub },
       select: {
         role: true,
+        roles: true,
         deactivatedAt: true,
         mustChangePassword: true,
         team: { select: { teacher: { select: { deactivatedAt: true } } } },
@@ -70,10 +71,13 @@ export class JwtAuthGuard implements CanActivate {
       payload.pwdChange || account.mustChangePassword,
     );
 
+    // Role z bazy – zmiana ról przez administratora działa natychmiast
+    // (KOALA-149/150), bez ponownego logowania.
+    const accountRoles = rolesOf(account);
     request.user = {
       sub: payload.sub,
-      // Rola z bazy – zmiana roli przez administratora działa natychmiast.
       role: account.role,
+      roles: accountRoles,
       email: payload.email ?? null,
       login: payload.login ?? null,
       ...(requiresPasswordChange ? { pwdChange: true } : {}),
@@ -97,9 +101,16 @@ export class JwtAuthGuard implements CanActivate {
       ROLES_KEY,
       targets,
     );
-    if (roles?.length && !roles.includes(account.role)) {
+    // Wystarczy jedna z wymaganych ról, np. nauczyciel z rolą jurora
+    // ma dostęp do endpointów obu ról (KOALA-150).
+    if (roles?.length && !roles.some((role) => accountRoles.includes(role))) {
       throw new ForbiddenException('Brak uprawnień do tego zasobu.');
     }
     return true;
   }
+}
+
+/** Wszystkie role konta; konto bez listy ról ma tylko rolę główną. */
+function rolesOf(account: { role: Role; roles?: Role[] | null }): Role[] {
+  return account.roles?.length ? account.roles : [account.role];
 }
