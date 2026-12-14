@@ -162,6 +162,21 @@ export class SubmissionsService {
     return { items };
   }
 
+  /** Najnowsze wersje zgłoszeń drużyny do podanych zadań (KOALA-153). */
+  async latestForTeam(
+    teamId: string,
+    taskIds: string[],
+  ): Promise<Map<string, SubmissionView>> {
+    if (taskIds.length === 0) return new Map();
+    const rows = await this.prisma.submission.findMany({
+      where: { teamId, taskId: { in: taskIds } },
+      orderBy: [{ taskId: 'asc' }, { version: 'desc' }],
+      distinct: ['taskId'],
+      select: submissionSelect,
+    });
+    return new Map(rows.map((row) => [row.taskId, row]));
+  }
+
   /**
    * Zadanie, do którego drużyna ucznia może teraz wysłać rozwiązanie:
    * opublikowane, z jej kategorii i aktywnej edycji, przed końcem etapu.

@@ -25,6 +25,7 @@ import {
 } from './dto/task.dto.js';
 import {
   type PaginatedTasksView,
+  type StudentTaskView,
   TaskNotFoundException,
   TasksService,
   type TaskView,
@@ -60,7 +61,11 @@ export class TasksController {
   list(
     @Query() query: ListTasksQueryDto,
     @CurrentUser() user: AuthUser,
-  ): Promise<PaginatedTasksView> {
+  ): Promise<PaginatedTasksView | PaginatedTasksView<StudentTaskView>> {
+    // Uczeń widzi tylko opublikowane zadania swojej drużyny (KOALA-153).
+    if (user.role === Role.STUDENT) {
+      return this.tasks.listForStudent(query, user.sub);
+    }
     return this.tasks.list(query, user.role);
   }
 
@@ -75,7 +80,10 @@ export class TasksController {
   findOne(
     @Param('id', TaskIdPipe) id: string,
     @CurrentUser() user: AuthUser,
-  ): Promise<TaskView> {
+  ): Promise<TaskView | StudentTaskView> {
+    if (user.role === Role.STUDENT) {
+      return this.tasks.findOneForStudent(id, user.sub);
+    }
     return this.tasks.findOne(id, user.role);
   }
 

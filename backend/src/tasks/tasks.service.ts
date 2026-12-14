@@ -12,6 +12,11 @@ import {
   TaskType,
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StudentTaskScopeService } from '../submissions/student-task-scope.service.js';
+import {
+  SubmissionsService,
+  type SubmissionView,
+} from '../submissions/submissions.service.js';
 import type {
   CreateTaskDto,
   ListTasksQueryDto,
@@ -45,8 +50,18 @@ export interface TaskView {
   updatedAt: Date;
 }
 
-export interface PaginatedTasksView {
-  items: TaskView[];
+/**
+ * Zadanie z perspektywy ucznia (KOALA-153): bez klucza odpowiedzi, z datą
+ * publikacji (początek etapu) i stanem zgłoszenia jego drużyny.
+ */
+export interface StudentTaskView extends TaskView {
+  publishedAt: Date | null;
+  submissionStatus: 'NOT_SUBMITTED' | SubmissionView['status'];
+  latestSubmission: SubmissionView | null;
+}
+
+export interface PaginatedTasksView<T extends TaskView = TaskView> {
+  items: T[];
   total: number;
   page: number;
   limit: number;
@@ -78,7 +93,11 @@ const STAFF_ROLES: ReadonlySet<Role> = new Set([
  */
 @Injectable()
 export class TasksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly studentScope: StudentTaskScopeService,
+    private readonly submissions: SubmissionsService,
+  ) {}
 
   async listCategories(): Promise<Array<{ id: string; name: string }>> {
     return this.prisma.teamCategory.findMany({
@@ -159,6 +178,83 @@ export class TasksService {
       page,
       limit,
     };
+  }
+
+  /**
+   * Opublikowane zadania dla drużyny ucznia (KOALA-153): tylko aktywna
+   * edycja, kategoria drużyny i etapy, które już się rozpoczęły – od
+   * najnowszych. Uczeń bez drużyny w aktywnej edycji dostaje pustą listę.
+   */
+  async listForStudent(
+    query: ListTasksQueryDto,
+    studentId: string,
+  ): Promise<PaginatedTasksView<StudentTaskView>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const scope = await this.studentScope.forStudent(studentId);
+    if (!scope) {
+      return { items: [], total: 0, page, limit };
+    }
+
+    const now = new Date();
+    const published = this.studentScope.publishedTasksWhere(scope, now);
+    const where: Prisma.TaskWhereInput = {
+      ...published,
+      stage: {
+        ...(published.stage as Prisma.EditionStageWhereInput),
+        ...(query.stageKind ? { kind: query.stageKind } : {}),
+      },
+    };
+    if (query.type) where.type = query.type;
+    if (query.search) {
+      where.OR = [
+        { title: { contains: query.search, mode: 'insensitive' } },
+        { content: { contains: query.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.task.findMany({
+        where,
+        include: taskInclude,
+        orderBy: [{ stage: { startsAt: 'desc' } }, { createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.task.count({ where }),
+    ]);
+    const latest = await this.submissions.latestForTeam(
+      scope.teamId,
+      rows.map((row) => row.id),
+    );
+
+    return {
+      items: rows.map((row) =>
+        toStudentTaskView(row, latest.get(row.id) ?? null, now),
+      ),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  /** Jedno zadanie dla ucznia – tylko z zakresu jego drużyny (KOALA-153). */
+  async findOneForStudent(
+    id: string,
+    studentId: string,
+  ): Promise<StudentTaskView> {
+    const now = new Date();
+    const scope = await this.studentScope.forStudent(studentId);
+    const task =
+      scope &&
+      (await this.prisma.task.findFirst({
+        where: { id, ...this.studentScope.publishedTasksWhere(scope, now) },
+        include: taskInclude,
+      }));
+    if (!scope || !task) throw new TaskNotFoundException();
+
+    const latest = await this.submissions.latestForTeam(scope.teamId, [id]);
+    return toStudentTaskView(task, latest.get(id) ?? null, now);
   }
 
   async findOne(id: string, viewerRole: Role): Promise<TaskView> {
@@ -350,6 +446,19 @@ function isTaskPublished(task: TaskWithRelations, now: Date): boolean {
     task.stage.startsAt !== null &&
     task.stage.startsAt <= now
   );
+}
+
+function toStudentTaskView(
+  task: TaskWithRelations,
+  latestSubmission: SubmissionView | null,
+  now: Date,
+): StudentTaskView {
+  return {
+    ...toTaskView(task, false, now),
+    publishedAt: task.stage.startsAt,
+    submissionStatus: latestSubmission?.status ?? 'NOT_SUBMITTED',
+    latestSubmission,
+  };
 }
 
 function toTaskView(
