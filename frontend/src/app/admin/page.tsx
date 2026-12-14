@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LogoutButton } from "@/components/logout-button";
-import { apiJson } from "@/lib/koala-client";
+import { ApiError, apiJson } from "@/lib/koala-client";
 import type {
   AccountStatus,
   AdminCategory,
@@ -12,18 +12,29 @@ import type {
   AdminSchoolRow,
   AdminTeacherRow,
   AdminTeamRow,
+  AdminUserListItem,
   Paginated,
   TeamAccountStatus,
 } from "@/lib/koala-types";
 import {
+  ALL_USER_ROLES,
+  getDefaultDashboardForUser,
+  getUserRoles,
+  hasAnyRole,
+  roleLabel,
+  type UserRole,
+} from "@/lib/rbac";
+import {
   accountStatusLabel,
   editionLabel,
   editionStatusLabel,
+  formatDateTime,
   formatFullName,
   formatSchool,
   teamStatusLabel,
 } from "./admin-helpers";
 import { ParticipantDrawer } from "./participant-drawer";
+import { RoleEditorModal } from "./role-editor-modal";
 import styles from "./admin.module.css";
 
 type AdminUser = {
@@ -32,9 +43,10 @@ type AdminUser = {
   lastName?: string;
   email: string;
   role?: string;
+  roles?: string[];
 };
 
-type AdminTab = "teams" | "teachers" | "schools";
+type AdminTab = "teams" | "teachers" | "schools" | "users";
 
 type TeacherFilter = {
   id: string;
@@ -69,6 +81,10 @@ export default function AdminPage() {
   const [editionId, setEditionId] = useState("");
   const [teamStatus, setTeamStatus] = useState<"" | TeamAccountStatus>("");
   const [teacherStatus, setTeacherStatus] = useState<"" | AccountStatus>("");
+  const [userRoleFilter, setUserRoleFilter] = useState<"" | UserRole>("");
+  const [userStatusFilter, setUserStatusFilter] = useState<"" | AccountStatus>(
+    "",
+  );
   const [teamSort, setTeamSort] = useState<"name" | "newest">("name");
   const [teacherSort, setTeacherSort] = useState<"newest" | "name">("newest");
   const [teacherFilter, setTeacherFilter] = useState<TeacherFilter | null>(
@@ -86,8 +102,12 @@ export default function AdminPage() {
     useState<Paginated<AdminTeacherRow> | null>(null);
   const [schoolsData, setSchoolsData] =
     useState<Paginated<AdminSchoolRow> | null>(null);
+  const [usersData, setUsersData] =
+    useState<Paginated<AdminUserListItem> | null>(null);
+  const [usersApiMissing, setUsersApiMissing] = useState(false);
   const [settledFetchKey, setSettledFetchKey] = useState("");
   const [listError, setListError] = useState("");
+  const [usersNotice, setUsersNotice] = useState("");
 
   // Rozwinięte gałęzie drzewa (drużyny -> uczniowie, nauczyciele -> drużyny -> uczniowie)
   const [expandedTeamIds, setExpandedTeamIds] = useState<
@@ -103,8 +123,10 @@ export default function AdminPage() {
     Record<string, boolean>
   >({});
 
-  // Panel szczegółów wybranego uczestnika
+  // Panel szczegółów wybranego uczestnika i modal ról
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [roleEditingUser, setRoleEditingUser] =
+    useState<AdminUserListItem | null>(null);
 
   // 1. Weryfikacja zalogowanego administratora
   useEffect(() => {
@@ -141,18 +163,8 @@ export default function AdminPage() {
         const data = await response.json();
         const user: AdminUser = data.user ?? data;
 
-        if (user.role === "STUDENT") {
-          router.replace("/student/dashboard");
-          return;
-        }
-
-        if (user.role === "ORGANIZER") {
-          router.replace("/organizer");
-          return;
-        }
-
-        if (user.role !== "ADMIN") {
-          router.replace("/dashboard");
+        if (!hasAnyRole(user, ["ADMIN"])) {
+          router.replace(getDefaultDashboardForUser(user));
           return;
         }
 
@@ -244,8 +256,12 @@ export default function AdminPage() {
     }
     params.set("sort", teacherSort);
     currentEndpoint = `/api/admin/teachers?${params.toString()}`;
-  } else {
+  } else if (activeTab === "schools") {
     currentEndpoint = `/api/admin/schools?${params.toString()}`;
+  } else {
+    if (userRoleFilter) params.set("role", userRoleFilter);
+    if (userStatusFilter) params.set("status", userStatusFilter);
+    currentEndpoint = `/api/admin/users?${params.toString()}`;
   }
 
   const fetchKey = `${currentEndpoint}#${refreshTick}`;
@@ -263,16 +279,34 @@ export default function AdminPage() {
           setTeamsData(data as Paginated<AdminTeamRow>);
         } else if (activeTab === "teachers") {
           setTeachersData(data as Paginated<AdminTeacherRow>);
-        } else {
+        } else if (activeTab === "schools") {
           setSchoolsData(data as Paginated<AdminSchoolRow>);
+        } else {
+          setUsersApiMissing(false);
+          setUsersData(data as Paginated<AdminUserListItem>);
         }
       })
       .catch((err: Error) => {
-        if (active) {
-          setListError(
-            err.message || "Nie udało się pobrać listy uczestników.",
-          );
+        if (!active) return;
+        if (
+          activeTab === "users" &&
+          err instanceof ApiError &&
+          err.status === 404
+        ) {
+          setUsersApiMissing(true);
+          setUsersData({
+            items: [],
+            total: 0,
+            page: 1,
+            pageSize,
+            totalPages: 0,
+          });
+          setListError("");
+          return;
         }
+        setListError(
+          err.message || "Nie udało się pobrać listy uczestników.",
+        );
       })
       .finally(() => {
         if (active) {
@@ -283,7 +317,7 @@ export default function AdminPage() {
     return () => {
       active = false;
     };
-  }, [admin, activeTab, currentEndpoint, fetchKey]);
+  }, [admin, activeTab, currentEndpoint, fetchKey, pageSize]);
 
   const handleUserUpdated = useCallback(() => {
     setTeacherTeamsCache({});
@@ -303,6 +337,7 @@ export default function AdminPage() {
     setActiveTab(tab);
     setPage(1);
     setListError("");
+    setUsersNotice("");
   }
 
   function resetFilters() {
@@ -312,6 +347,8 @@ export default function AdminPage() {
     setEditionId("");
     setTeamStatus("");
     setTeacherStatus("");
+    setUserRoleFilter("");
+    setUserStatusFilter("");
     setTeacherFilter(null);
     setSchoolFilter(null);
     setTeamSort("name");
@@ -357,14 +394,18 @@ export default function AdminPage() {
     (activeTab === "teams" &&
       (Boolean(teamStatus) || Boolean(teacherFilter) || Boolean(editionId))) ||
     (activeTab === "teachers" &&
-      (Boolean(teacherStatus) || Boolean(schoolFilter)));
+      (Boolean(teacherStatus) || Boolean(schoolFilter))) ||
+    (activeTab === "users" &&
+      (Boolean(userRoleFilter) || Boolean(userStatusFilter)));
 
   const currentPagination =
     activeTab === "teams"
       ? teamsData
       : activeTab === "teachers"
         ? teachersData
-        : schoolsData;
+        : activeTab === "schools"
+          ? schoolsData
+          : usersData;
 
   const totalTeamsAcrossCategories = categories.reduce(
     (sum, cat) => sum + cat.teamsCount,
@@ -440,7 +481,9 @@ export default function AdminPage() {
                     categoryId === category.id ? styles.statChipActive : ""
                   }`}
                   onClick={() => {
-                    if (activeTab === "schools") setActiveTab("teams");
+                    if (activeTab === "schools" || activeTab === "users") {
+                      setActiveTab("teams");
+                    }
                     setCategoryId(category.id);
                     setPage(1);
                   }}
@@ -506,6 +549,21 @@ export default function AdminPage() {
                   <span className={styles.tabCount}>{schoolsData.total}</span>
                 )}
               </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "users"}
+                className={`${styles.tabButton} ${
+                  activeTab === "users" ? styles.tabActive : ""
+                }`}
+                onClick={() => switchTab("users")}
+              >
+                Zarządzanie użytkownikami
+                {usersData && activeTab === "users" && !usersApiMissing && (
+                  <span className={styles.tabCount}>{usersData.total}</span>
+                )}
+              </button>
             </div>
 
             {/* Pasek wyszukiwania i filtrów */}
@@ -532,13 +590,15 @@ export default function AdminPage() {
                       ? "Szukaj po nazwie drużyny, nauczycielu, szkole lub uczniu..."
                       : activeTab === "teachers"
                         ? "Szukaj po imieniu, nazwisku, e-mailu, szkole lub drużynie..."
-                        : "Szukaj po nazwie szkoły lub mieście..."
+                        : activeTab === "users"
+                          ? "Szukaj po imieniu, nazwisku, adresie e-mail lub loginie..."
+                          : "Szukaj po nazwie szkoły lub mieście..."
                   }
                   maxLength={100}
                 />
               </div>
 
-              {activeTab !== "schools" && (
+              {(activeTab === "teams" || activeTab === "teachers") && (
                 <div className={styles.filterGroup}>
                   <label htmlFor="admin-category" className={styles.srOnly}>
                     Kategoria
@@ -676,6 +736,57 @@ export default function AdminPage() {
                     >
                       <option value="newest">Sortuj: Najnowsi</option>
                       <option value="name">Sortuj: Nazwisko A–Z</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {activeTab === "users" && (
+                <>
+                  <div className={styles.filterGroup}>
+                    <label htmlFor="admin-user-role" className={styles.srOnly}>
+                      Rola użytkownika
+                    </label>
+                    <select
+                      id="admin-user-role"
+                      className={styles.select}
+                      value={userRoleFilter}
+                      onChange={(event) => {
+                        setUserRoleFilter(event.target.value as "" | UserRole);
+                        setPage(1);
+                      }}
+                    >
+                      <option value="">Wszystkie role</option>
+                      {ALL_USER_ROLES.map((role) => (
+                        <option key={role} value={role}>
+                          {roleLabel(role)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className={styles.filterGroup}>
+                    <label
+                      htmlFor="admin-user-status"
+                      className={styles.srOnly}
+                    >
+                      Status konta użytkownika
+                    </label>
+                    <select
+                      id="admin-user-status"
+                      className={styles.select}
+                      value={userStatusFilter}
+                      onChange={(event) => {
+                        setUserStatusFilter(
+                          event.target.value as "" | AccountStatus,
+                        );
+                        setPage(1);
+                      }}
+                    >
+                      <option value="">Wszystkie statusy</option>
+                      <option value="ACTIVE">Aktywne</option>
+                      <option value="UNVERIFIED">Niezweryfikowane</option>
+                      <option value="DEACTIVATED">Dezaktywowane</option>
                     </select>
                   </div>
                 </>
@@ -1397,6 +1508,158 @@ export default function AdminPage() {
               </div>
             )}
 
+            {/* ZAKŁADKA: ZARZĄDZANIE UŻYTKOWNIKAMI I ROLAMI */}
+            {activeTab === "users" && (
+              <>
+                {usersNotice && (
+                  <div className={styles.notice} role="status">
+                    {usersNotice}
+                  </div>
+                )}
+
+                {usersApiMissing ? (
+                  <div className={styles.notice} role="status">
+                    Endpoint listy użytkowników (<code>GET /api/admin/users</code>)
+                    nie jest jeszcze dostępny po stronie backendu. Po jego
+                    wdrożeniu tabela wszystkich kont i edycja ról załadują się
+                    automatycznie.
+                  </div>
+                ) : (
+                  <div className={styles.tableWrap}>
+                    {listLoading && !usersData ? (
+                      <p className={styles.stateMessage}>
+                        Ładowanie użytkowników...
+                      </p>
+                    ) : !usersData || usersData.items.length === 0 ? (
+                      <div className={styles.emptyState}>
+                        <p>
+                          {hasActiveFilters
+                            ? "Brak użytkowników spełniających wybrane kryteria."
+                            : "Brak zarejestrowanych użytkowników."}
+                        </p>
+                        {hasActiveFilters && (
+                          <button
+                            type="button"
+                            className={styles.secondaryButton}
+                            onClick={resetFilters}
+                          >
+                            Pokaż wszystkich użytkowników
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <table className={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>Imię i nazwisko</th>
+                            <th>E-mail / Login</th>
+                            <th>Przypisane role</th>
+                            <th>Status konta</th>
+                            <th>Data rejestracji</th>
+                            <th className={styles.actionsCol}>Akcje</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {usersData.items.map((account) => {
+                            const fullName = formatFullName(
+                              account.firstName,
+                              account.lastName,
+                              account.email ?? account.login ?? "Użytkownik",
+                            );
+                            const assignedRoles = getUserRoles(account);
+
+                            return (
+                              <tr key={account.id}>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className={styles.participantLink}
+                                    onClick={() =>
+                                      setSelectedUserId(account.id)
+                                    }
+                                  >
+                                    {fullName}
+                                  </button>
+                                </td>
+
+                                <td>
+                                  {account.email ? (
+                                    <span>{account.email}</span>
+                                  ) : account.login ? (
+                                    <code className={styles.loginCode}>
+                                      {account.login}
+                                    </code>
+                                  ) : (
+                                    <span className={styles.cellMeta}>—</span>
+                                  )}
+                                </td>
+
+                                <td>
+                                  <div className={styles.rolesInline}>
+                                    {assignedRoles.map((role) => (
+                                      <span
+                                        key={role}
+                                        className={styles.rolePill}
+                                      >
+                                        {roleLabel(role)}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </td>
+
+                                <td>
+                                  <span
+                                    className={`${styles.statusBadge} ${
+                                      account.status === "ACTIVE"
+                                        ? styles.statusActive
+                                        : account.status === "UNVERIFIED"
+                                          ? styles.statusUnverified
+                                          : styles.statusDeactivated
+                                    }`}
+                                  >
+                                    {accountStatusLabel(account.status)}
+                                  </span>
+                                </td>
+
+                                <td>
+                                  <span className={styles.cellMeta}>
+                                    {formatDateTime(account.createdAt)}
+                                  </span>
+                                </td>
+
+                                <td className={styles.actionsCol}>
+                                  <div className={styles.rowActions}>
+                                    <button
+                                      type="button"
+                                      className={styles.smallButton}
+                                      onClick={() =>
+                                        setRoleEditingUser(account)
+                                      }
+                                    >
+                                      Edytuj role
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={styles.smallButton}
+                                      onClick={() =>
+                                        setSelectedUserId(account.id)
+                                      }
+                                    >
+                                      Szczegóły
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
             {/* Paginacja */}
             {currentPagination && currentPagination.total > 0 && (
               <div className={styles.paginationBar}>
@@ -1464,7 +1727,28 @@ export default function AdminPage() {
         onClose={() => setSelectedUserId(null)}
         onSelectUser={(nextId) => setSelectedUserId(nextId)}
         onFilterTeacherTeams={handleFilterTeacherTeams}
+        onEditRoles={(account) => setRoleEditingUser(account)}
         onUserUpdated={handleUserUpdated}
+      />
+
+      <RoleEditorModal
+        user={roleEditingUser}
+        currentAdminId={admin?.id}
+        onClose={() => setRoleEditingUser(null)}
+        onSaved={(updatedRoles) => {
+          const editedName = roleEditingUser
+            ? formatFullName(
+                roleEditingUser.firstName,
+                roleEditingUser.lastName,
+                roleEditingUser.email ?? roleEditingUser.login ?? "użytkownika",
+              )
+            : "użytkownika";
+          setRoleEditingUser(null);
+          setUsersNotice(
+            `Zaktualizowano role dla ${editedName}: ${updatedRoles.map(roleLabel).join(", ")}.`,
+          );
+          handleUserUpdated();
+        }}
       />
     </div>
   );

@@ -1,3 +1,5 @@
+import type { UserRole } from "./rbac";
+
 // Typy danych używane we frontendzie KOALA
 
 // Podstawowe informacje o drużynie
@@ -170,6 +172,7 @@ export type AdminTeamRow = {
 export type AdminUserDetails = {
   id: string;
   role: string;
+  roles?: UserRole[];
   firstName: string;
   lastName: string;
   email: string | null;
@@ -194,6 +197,22 @@ export type AdminUserDetails = {
       email: string | null;
     };
   } | null;
+};
+
+export type AdminUserListItem = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  login: string | null;
+  role: UserRole;
+  roles?: UserRole[];
+  status: AccountStatus;
+  createdAt: string;
+};
+
+export type UpdateUserRolesPayload = {
+  roles: UserRole[];
 };
 
 // --- Edycje konkursu (KOALA-17) ---
@@ -293,3 +312,34 @@ export type CreateTaskPayload = {
 };
 
 export type UpdateTaskPayload = Partial<CreateTaskPayload>;
+
+// --- Zadania i wysyłki ucznia ---
+
+export type TaskSubmissionStatus =
+  | "NOT_SUBMITTED"
+  | "SUBMITTED"
+  | "GRADED"
+  | "SUPERSEDED";
+
+export type TaskSubmissionItem = {
+  id: string;
+  taskId: string;
+  fileName: string | null;
+  fileSize?: number | null;
+  fileType?: string | null;
+  fileUrl?: string | null;
+  answerText?: string | null;
+  status: TaskSubmissionStatus;
+  submittedAt: string;
+  submittedBy?: {
+    id: string;
+    firstName: string;
+    login?: string | null;
+  } | null;
+  score?: number | null;
+};
+
+export type StudentTaskItem = TaskItem & {
+  submissionStatus?: TaskSubmissionStatus;
+  latestSubmission?: TaskSubmissionItem | null;
+};

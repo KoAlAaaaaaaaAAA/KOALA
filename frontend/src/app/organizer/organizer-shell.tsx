@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogoutButton } from "@/components/logout-button";
 import { formatFullName, roleLabel } from "@/app/admin/admin-helpers";
+import { getDefaultDashboardForUser, hasAnyRole } from "@/lib/rbac";
 import type { EditionStatus } from "@/lib/koala-types";
 import styles from "./organizer.module.css";
 
@@ -14,6 +15,7 @@ export type OrganizerUser = {
   lastName?: string;
   email: string;
   role?: string;
+  roles?: string[];
 };
 
 export function useOrganizerAuth() {
@@ -56,17 +58,10 @@ export function useOrganizerAuth() {
         const data = await response.json();
         const currentUser: OrganizerUser = data.user ?? data;
 
-        if (currentUser.role === "STUDENT") {
-          router.replace("/student/dashboard");
-          return;
-        }
-
         if (
-          currentUser.role !== "ORGANIZER" &&
-          currentUser.role !== "CONTENT_EDITOR" &&
-          currentUser.role !== "ADMIN"
+          !hasAnyRole(currentUser, ["ORGANIZER", "CONTENT_EDITOR", "ADMIN"])
         ) {
-          router.replace("/dashboard");
+          router.replace(getDefaultDashboardForUser(currentUser));
           return;
         }
 

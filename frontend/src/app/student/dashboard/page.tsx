@@ -42,7 +42,7 @@ export default function StudentDashboardPage() {
     <header className={s.nav}>
       <Link href="/student/dashboard" className={s.logo}>KOALA</Link>
       <nav className={s.navLinks} aria-label="Nawigacja ucznia">
-        <span className={s.muted}>Zadania (wkrótce)</span>
+        <Link href="/student/tasks">Zadania</Link>
         <span className={s.muted}>Ranking (wkrótce)</span>
         <Link href="/student/dashboard">Moja drużyna</Link>
         <Link href="/student/change-password">Zmień hasło</Link>
@@ -65,13 +65,20 @@ export default function StudentDashboardPage() {
             profile.team.members.map((member) => <div key={member.id} className={s.member}>{member.firstName}</div>)
           )}
           <h2 style={{ marginTop: 24 }}>Zadania</h2>
-          {!profile.tasks ? (
-            <p className={s.muted}>Endpoint profilu nie udostępnia jeszcze zadań.</p>
-          ) : profile.tasks.length === 0 ? (
-            <p className={s.muted}>Brak udostępnionych zadań.</p>
-          ) : profile.tasks.map((task) => (
+          <p className={s.muted}>
+            Przeglądaj zadania udostępnione dla aktualnego etapu konkursu i
+            przesyłaj rozwiązania swojej drużyny.
+          </p>
+          <div style={{ marginTop: 12, marginBottom: 16 }}>
+            <Link href="/student/tasks" className={s.button}>
+              Przejdź do zadań
+            </Link>
+          </div>
+          {profile.tasks && profile.tasks.length > 0 && profile.tasks.map((task) => (
             <div key={task.id} className={s.member}>
-              <strong>{task.title}</strong>
+              <Link href={`/student/tasks/${task.id}`}>
+                <strong>{task.title}</strong>
+              </Link>
               <div className={s.muted}>Status: {task.status}</div>
             </div>
           ))}
