@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -47,6 +48,12 @@ export const submissionSelect = {
   submittedBy: { select: { id: true, firstName: true, login: true } },
 } satisfies Prisma.SubmissionSelect;
 
+/** Potwierdzenie przyjęcia rozwiązania (KOALA-105). */
+export interface SubmissionReceipt {
+  message: string;
+  submission: SubmissionView;
+}
+
 /** To samo co w module zadań – uczeń nie odróżni braku zadania od braku dostępu. */
 export class StudentTaskNotFoundException extends NotFoundException {
   constructor() {
@@ -57,7 +64,8 @@ export class StudentTaskNotFoundException extends NotFoundException {
 /**
  * Przesyłanie rozwiązań przez uczniów (KOALA-104). Uczeń wysyła odpowiedź
  * w imieniu swojej drużyny; plik trafia do PostgreSQL (tabela
- * `submission_files`).
+ * `submission_files`). Każda wysyłka to nowa wersja – poprzednia dostaje
+ * status SUPERSEDED, a historia zostaje w bazie (KOALA-105).
  */
 @Injectable()
 export class SubmissionsService {
@@ -71,7 +79,7 @@ export class SubmissionsService {
     studentId: string,
     dto: CreateSubmissionDto,
     upload?: UploadedSolutionFile,
-  ): Promise<SubmissionView> {
+  ): Promise<SubmissionReceipt> {
     const now = new Date();
     const { teamId } = await this.findOpenTask(taskId, studentId, now);
 
@@ -83,31 +91,75 @@ export class SubmissionsService {
       );
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const last = await tx.submission.findFirst({
-        where: { taskId, teamId },
-        orderBy: { version: 'desc' },
-        select: { version: true },
+    try {
+      const submission = await this.prisma.$transaction(async (tx) => {
+        const last = await tx.submission.findFirst({
+          where: { taskId, teamId },
+          orderBy: { version: 'desc' },
+          select: { version: true },
+        });
+        await tx.submission.updateMany({
+          where: { taskId, teamId, status: SubmissionStatus.SUBMITTED },
+          data: { status: SubmissionStatus.SUPERSEDED },
+        });
+        return tx.submission.create({
+          data: {
+            taskId,
+            teamId,
+            submittedById: studentId,
+            version: (last?.version ?? 0) + 1,
+            answerText,
+            ...(file && {
+              fileName: file.fileName,
+              fileType: file.fileType,
+              fileSize: file.fileSize,
+              fileSha256: file.fileSha256,
+              file: { create: { data: new Uint8Array(file.data) } },
+            }),
+          },
+          select: submissionSelect,
+        });
       });
-      return tx.submission.create({
-        data: {
-          taskId,
-          teamId,
-          submittedById: studentId,
-          version: (last?.version ?? 0) + 1,
-          answerText,
-          ...(file && {
-            fileName: file.fileName,
-            fileType: file.fileType,
-            fileSize: file.fileSize,
-            fileSha256: file.fileSha256,
-            file: { create: { data: new Uint8Array(file.data) } },
-          }),
-        },
-        select: submissionSelect,
-      });
+      return { message: 'Rozwiązanie zostało zapisane.', submission };
+    } catch (error) {
+      // Dwie równoległe wysyłki tej samej drużyny dostały ten sam numer wersji.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Ktoś z drużyny właśnie wysłał rozwiązanie. Odśwież stronę i spróbuj ponownie.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Historia wysyłek drużyny do zadania (od najnowszej). Dostępna także po
+   * końcu etapu – uczeń widzi, co drużyna przesłała.
+   */
+  async history(
+    taskId: string,
+    studentId: string,
+  ): Promise<{ items: SubmissionView[] }> {
+    const now = new Date();
+    const scope = await this.scope.forStudent(studentId);
+    const task =
+      scope &&
+      (await this.prisma.task.findFirst({
+        where: { id: taskId, ...this.scope.publishedTasksWhere(scope, now) },
+        select: { id: true },
+      }));
+    if (!scope || !task) {
+      throw new StudentTaskNotFoundException();
+    }
+    const items = await this.prisma.submission.findMany({
+      where: { taskId, teamId: scope.teamId },
+      orderBy: { version: 'desc' },
+      select: submissionSelect,
     });
-    return created;
+    return { items };
   }
 
   /**

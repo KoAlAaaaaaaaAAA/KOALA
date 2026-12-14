@@ -250,16 +250,22 @@ export class TasksService {
         'Nie można usunąć zadania z zakończonej edycji – jest częścią archiwum.',
       );
     }
+    if (await this.hasSubmissions(id)) {
+      throw new ConflictException(
+        'Nie można usunąć zadania, do którego drużyny przesłały już rozwiązania.',
+      );
+    }
 
     await this.prisma.task.delete({ where: { id } });
   }
 
-  /**
-   * Punkt rozszerzenia pod moduł przesyłania odpowiedzi drużyn (KOALA-18 Notes).
-   * Dopóki tabela odpowiedzi nie istnieje, zwraca `false`.
-   */
-  protected async hasSubmissions(_taskId: string): Promise<boolean> {
-    return Promise.resolve(false);
+  /** Czy drużyny przesłały już rozwiązania do zadania (KOALA-105). */
+  protected async hasSubmissions(taskId: string): Promise<boolean> {
+    const count = await this.prisma.submission.count({
+      where: { taskId },
+      take: 1,
+    });
+    return count > 0;
   }
 
   private async resolveEditionId(editionId?: string): Promise<string> {
