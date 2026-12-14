@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { LogoutButton } from "@/components/logout-button";
@@ -24,6 +24,14 @@ import {
 import styles from "../../student-tasks.module.css";
 
 export default function StudentTaskDetailPage() {
+  return (
+    <Suspense fallback={<p className={styles.muted}>Ładowanie zadania...</p>}>
+      <StudentTaskDetail />
+    </Suspense>
+  );
+}
+
+function StudentTaskDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
