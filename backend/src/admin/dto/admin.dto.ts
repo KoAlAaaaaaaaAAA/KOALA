@@ -1,5 +1,9 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsEnum,
   IsIn,
   IsInt,
@@ -163,3 +167,18 @@ export class DeactivateUserDto {
   reason?: string;
 }
 
+
+/** PATCH /api/admin/users/:id/roles – pełna lista ról konta (KOALA-149). */
+export class UpdateUserRolesDto {
+  @IsArray({ message: 'Role muszą być listą.' })
+  @ArrayNotEmpty({
+    message: 'Użytkownik musi mieć przypisaną co najmniej jedną rolę.',
+  })
+  @ArrayUnique({ message: 'Role nie mogą się powtarzać.' })
+  @ArrayMaxSize(Object.values(Role).length)
+  @IsEnum(Role, {
+    each: true,
+    message: `Każda rola musi być jedną z: ${Object.values(Role).join(', ')}.`,
+  })
+  roles: Role[];
+}

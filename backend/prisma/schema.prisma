@@ -39,7 +39,12 @@ model User {
   /// Hasło jednorazowe (np. nadane uczniowi przez system) – przy logowaniu
   /// trzeba je zmienić na własne, zanim reszta API będzie dostępna.
   mustChangePassword Boolean   @default(false) @map("must_change_password")
+  /// Rola główna – decyduje o domyślnym panelu po zalogowaniu. Zawsze należy
+  /// do `roles` (pilnuje tego CHECK w migracji `user_roles`).
   role               Role
+  /// Wszystkie role konta (KOALA-147/149), np. nauczyciel, który jest też
+  /// jurorem. Puste przy INSERT – wyzwalacz w bazie wpisuje `[role]`.
+  roles              Role[]    @default([])
   firstName          String    @map("first_name")
   lastName           String    @map("last_name")
   /// Ustawiane po kliknięciu linku weryfikacyjnego; do tego czasu konto jest nieaktywne.
@@ -68,6 +73,7 @@ model User {
   submissions             Submission[]             @relation("SubmissionAuthor")
 
   @@index([teamId])
+  @@index([roles], map: "users_roles_idx", type: Gin)
   @@map("users")
 }
 

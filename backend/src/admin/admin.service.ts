@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { EditionStatus, Prisma, Role } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { primaryRole, sortRoles } from '../auth/role-priority.js';
 import type {
   ListSchoolsQueryDto,
   ListTeachersQueryDto,
@@ -115,6 +116,8 @@ export interface AdminTeamRow {
 export interface AdminUserDetails {
   id: string;
   role: Role;
+  /** Wszystkie role konta (KOALA-149); `role` to rola główna. */
+  roles: Role[];
   firstName: string;
   lastName: string;
   email: string | null;
@@ -152,6 +155,7 @@ export interface AdminUserListItem {
   email: string | null;
   login: string | null;
   role: Role;
+  roles: Role[];
   status: AccountStatus;
   emailVerifiedAt: Date | null;
   deactivatedAt: Date | null;
@@ -462,7 +466,7 @@ export class AdminService {
     query: ListUsersQueryDto,
   ): Promise<Paginated<AdminUserListItem>> {
     const and: Prisma.UserWhereInput[] = [];
-    if (query.role) and.push({ role: query.role });
+    if (query.role) and.push({ roles: { has: query.role } });
     if (query.status) and.push(userStatusWhere(query.status));
     for (const term of searchTerms(query.search)) {
       and.push({
@@ -492,6 +496,7 @@ export class AdminService {
           email: true,
           login: true,
           role: true,
+          roles: true,
           emailVerifiedAt: true,
           deactivatedAt: true,
           createdAt: true,
@@ -502,7 +507,11 @@ export class AdminService {
       }),
     ]);
     return paginated(
-      users.map((user) => ({ ...user, status: accountStatus(user) })),
+      users.map((user) => ({
+        ...user,
+        roles: sortRoles(user.roles),
+        status: accountStatus(user),
+      })),
       total,
       query,
     );
@@ -515,6 +524,7 @@ export class AdminService {
       select: {
         id: true,
         role: true,
+        roles: true,
         firstName: true,
         lastName: true,
         email: true,
@@ -554,6 +564,7 @@ export class AdminService {
     return {
       id: user.id,
       role: user.role,
+      roles: sortRoles(user.roles),
       firstName: user.firstName,
       lastName: user.lastName,
       email: user.email,
@@ -640,16 +651,58 @@ export class AdminService {
     return this.getUser(userId);
   }
 
-  /** Konto, którym administrator może zarządzać (nie inny administrator). */
-  private async findManageableUser(userId: string) {
+  /**
+   * Nadawanie i odbieranie ról (KOALA-149). `roles` to pełna nowa lista;
+   * rolą główną zostaje najważniejsza z nich. Administrator nie może odebrać
+   * sobie roli ADMIN, a rolą ucznia zarządzają tylko drużyny.
+   */
+  async updateRoles(
+    adminId: string,
+    userId: string,
+    roles: Role[],
+  ): Promise<AdminUserDetails> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, role: true, deactivatedAt: true },
+      select: { id: true, role: true },
     });
     if (!user) {
       throw new UserNotFoundException();
     }
-    if (user.role === Role.ADMIN) {
+    if (user.role === Role.STUDENT) {
+      throw new BadRequestException(
+        'Ról konta ucznia nie można zmieniać – konta uczniów zakłada opiekun drużyny.',
+      );
+    }
+    if (roles.includes(Role.STUDENT)) {
+      throw new BadRequestException(
+        'Roli Uczeń nie można nadać – konta uczniów zakłada opiekun drużyny.',
+      );
+    }
+    if (adminId === userId && !roles.includes(Role.ADMIN)) {
+      throw new ForbiddenException({
+        message: 'Nie możesz odebrać sobie własnych uprawnień administratora.',
+        code: 'CANNOT_REMOVE_OWN_ADMIN',
+      });
+    }
+
+    const sorted = sortRoles(roles);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { role: primaryRole(sorted), roles: sorted },
+    });
+    return this.getUser(userId);
+  }
+
+  /** Konto, którym administrator może zarządzać (nie inny administrator). */
+  private async findManageableUser(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, roles: true, deactivatedAt: true },
+    });
+    if (!user) {
+      throw new UserNotFoundException();
+    }
+    if (user.roles.includes(Role.ADMIN)) {
       throw new ForbiddenException(
         'Kont administratorów nie można dezaktywować z panelu.',
       );
