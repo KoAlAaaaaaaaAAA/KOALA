@@ -4,6 +4,7 @@ import type {
   EditionStatus,
   TeamStatus,
 } from "@/lib/koala-types";
+export { roleLabel } from "@/lib/rbac";
 
 export function formatFullName(
   firstName?: string | null,
@@ -30,25 +31,6 @@ export function formatDateTime(value: string | null | undefined): string {
     dateStyle: "medium",
     timeStyle: "short",
   });
-}
-
-export function roleLabel(role: string): string {
-  switch (role) {
-    case "TEACHER":
-      return "Nauczyciel";
-    case "STUDENT":
-      return "Uczeń";
-    case "ADMIN":
-      return "Administrator";
-    case "JURY":
-      return "Jury";
-    case "ORGANIZER":
-      return "Organizator";
-    case "CONTENT_EDITOR":
-      return "Redaktor treści";
-    default:
-      return role;
-  }
 }
 
 export function accountStatusLabel(status: AccountStatus): string {

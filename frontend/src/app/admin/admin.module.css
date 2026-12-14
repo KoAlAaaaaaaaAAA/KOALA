@@ -983,6 +983,108 @@
   gap: 10px;
 }
 
+/* ROLE MANAGEMENT & MODAL */
+
+.rolesInline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(35, 59, 50, 0.42);
+}
+
+.modalCard {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e1e4ef;
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+}
+
+.modalBody {
+  padding: 20px 24px 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.rolesFieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.rolesLegend {
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #233b32;
+}
+
+.rolesGrid {
+  display: grid;
+  gap: 10px;
+}
+
+.roleCheckboxCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e1e4ef;
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.roleCheckboxCard:hover {
+  border-color: #87a1e6;
+  background: #fafbfe;
+}
+
+.roleCheckboxCard input[type="checkbox"] {
+  margin-top: 3px;
+  width: 17px;
+  height: 17px;
+  accent-color: #87a1e6;
+  flex-shrink: 0;
+}
+
+.roleCheckboxChecked {
+  border-color: #87a1e6;
+  background: #f3f6fe;
+}
+
+.roleCheckboxLocked {
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+.roleCheckboxTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: #233b32;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 /* MOBILE */
 
 @media (max-width: 720px) {

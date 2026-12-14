@@ -15,9 +15,14 @@ export function setSearchParams(query: string) {
   searchParams = new URLSearchParams(query);
 }
 
+export let routeParams: Record<string, string> = {};
+export function setRouteParams(params: Record<string, string>) {
+  routeParams = params;
+}
+
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
   useSearchParams: () => searchParams,
-  useParams: () => ({}),
+  useParams: () => routeParams,
   usePathname: () => '/',
 }));

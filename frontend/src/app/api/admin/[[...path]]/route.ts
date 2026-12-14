@@ -12,7 +12,9 @@ async function handle(request: NextRequest, context: Context) {
 
   const allowed =
     (path.length === 1 &&
-      ["categories", "editions", "schools", "teachers", "teams"].includes(path[0]) &&
+      ["categories", "editions", "schools", "teachers", "teams", "users"].includes(
+        path[0],
+      ) &&
       method === "GET") ||
     (path.length === 2 &&
       path[0] === "users" &&
@@ -22,7 +24,12 @@ async function handle(request: NextRequest, context: Context) {
       path[0] === "users" &&
       safeId(path[1]) &&
       ["deactivate", "reactivate"].includes(path[2]) &&
-      method === "POST");
+      method === "POST") ||
+    (path.length === 3 &&
+      path[0] === "users" &&
+      safeId(path[1]) &&
+      path[2] === "roles" &&
+      ["PATCH", "PUT"].includes(method));
 
   if (!allowed) {
     return NextResponse.json(
@@ -40,7 +47,12 @@ async function handle(request: NextRequest, context: Context) {
   }
 
   const query = request.nextUrl.search;
-  return forwardToNest(request, `/admin/${path.join("/")}${query}`, token, COOKIE_NAME);
+  return forwardToNest(
+    request,
+    `/admin/${path.join("/")}${query}`,
+    token,
+    COOKIE_NAME,
+  );
 }
 
 export async function GET(request: NextRequest, context: Context) {
@@ -48,5 +60,13 @@ export async function GET(request: NextRequest, context: Context) {
 }
 
 export async function POST(request: NextRequest, context: Context) {
+  return handle(request, context);
+}
+
+export async function PATCH(request: NextRequest, context: Context) {
+  return handle(request, context);
+}
+
+export async function PUT(request: NextRequest, context: Context) {
   return handle(request, context);
 }
