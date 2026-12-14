@@ -64,6 +64,8 @@ model User {
   /// Drużyny, których użytkownik jest opiekunem (rola TEACHER).
   teamsAsTeacher          Team[]                   @relation("TeamTeacher")
   createdTasks            Task[]                   @relation("TaskCreator")
+  /// Rozwiązania wysłane przez ucznia w imieniu drużyny (KOALA-103).
+  submissions             Submission[]             @relation("SubmissionAuthor")
 
   @@index([teamId])
   @@map("users")
@@ -128,10 +130,12 @@ model Team {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  category TeamCategory @relation(fields: [categoryId], references: [id])
-  teacher  User         @relation("TeamTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
-  edition  Edition?     @relation(fields: [editionId], references: [id], onDelete: Restrict)
-  students User[]       @relation("TeamStudents")
+  category    TeamCategory @relation(fields: [categoryId], references: [id])
+  teacher     User         @relation("TeamTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  edition     Edition?     @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  students    User[]       @relation("TeamStudents")
+  /// Rozwiązania zadań wysłane przez drużynę (KOALA-103).
+  submissions Submission[]
 
   /// Nazwa unikalna u nauczyciela w kategorii w ramach edycji – w nowej
   /// edycji można użyć tej samej nazwy. W migracji indeks ma NULLS NOT
@@ -236,27 +240,82 @@ enum TaskType {
 
 /// Zadanie konkursowe przypisane do edycji, etapu i kategorii wiekowej (KOALA-18, KOALA-98).
 model Task {
-  id          String    @id @default(uuid()) @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
   title       String
   content     String
   type        TaskType
-  maxPoints   Int       @map("max_points")
+  maxPoints   Int      @map("max_points")
   /// Klucz odpowiedzi (wymagany dla SHORT_ANSWER; dla OPEN opcjonalne wytyczne dla jury).
-  answerKey   String?   @map("answer_key")
-  editionId   String    @map("edition_id") @db.Uuid
-  stageId     String    @map("stage_id") @db.Uuid
-  categoryId  String    @map("category_id") @db.Uuid
-  createdById String?   @map("created_by_id") @db.Uuid
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  answerKey   String?  @map("answer_key")
+  editionId   String   @map("edition_id") @db.Uuid
+  stageId     String   @map("stage_id") @db.Uuid
+  categoryId  String   @map("category_id") @db.Uuid
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  edition     Edition          @relation(fields: [editionId], references: [id], onDelete: Restrict)
-  stage       EditionStage     @relation(fields: [stageId], references: [id], onDelete: Restrict)
-  category    TeamCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  edition     Edition      @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  stage       EditionStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  category    TeamCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   createdBy   User?        @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  submissions Submission[]
 
   @@index([editionId])
   @@index([stageId])
   @@index([categoryId])
   @@map("tasks")
+}
+
+/// Status wersji zgłoszenia (KOALA-103, KOALA-105). Najnowsza wersja drużyny
+/// jest SUBMITTED, a każda wcześniejsza po kolejnej wysyłce – SUPERSEDED.
+/// Brak zgłoszenia (NOT_SUBMITTED) nie jest zapisywany w bazie.
+enum SubmissionStatus {
+  SUBMITTED
+  SUPERSEDED
+
+  @@map("submission_status")
+}
+
+/// Zgłoszenie (odpowiedź) drużyny do zadania konkursowego (KOALA-103).
+/// Każda wysyłka to nowy wiersz z kolejnym numerem wersji – historia zostaje
+/// w bazie (KOALA-105). Odpowiedź to tekst, plik albo oba naraz.
+model Submission {
+  id            String           @id @default(uuid()) @db.Uuid
+  taskId        String           @map("task_id") @db.Uuid
+  teamId        String           @map("team_id") @db.Uuid
+  /// Uczeń, który wysłał tę wersję (null, jeśli konto usunięto).
+  submittedById String?          @map("submitted_by_id") @db.Uuid
+  /// Numer wersji w obrębie drużyny i zadania, od 1.
+  version       Int
+  status        SubmissionStatus @default(SUBMITTED)
+  /// Odpowiedź tekstowa (np. wynik zadania z krótką odpowiedzią).
+  answerText    String?          @map("answer_text")
+  /// Metadane załączonego pliku; sama zawartość jest w `submission_files`.
+  fileName      String?          @map("file_name")
+  fileType      String?          @map("file_type")
+  fileSize      Int?             @map("file_size")
+  /// Skrót SHA-256 pliku – potwierdzenie, co dokładnie zostało przyjęte.
+  fileSha256    String?          @map("file_sha256")
+  submittedAt   DateTime         @default(now()) @map("submitted_at")
+
+  task        Task            @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  submittedBy User?           @relation("SubmissionAuthor", fields: [submittedById], references: [id], onDelete: SetNull)
+  file        SubmissionFile?
+
+  @@unique([taskId, teamId, version])
+  @@index([teamId])
+  @@index([submittedById])
+  @@map("submissions")
+}
+
+/// Zawartość pliku rozwiązania trzymana w PostgreSQL (bytea). Osobna tabela,
+/// żeby listy zgłoszeń nie wczytywały plików (KOALA-103, KOALA-104).
+model SubmissionFile {
+  submissionId String @id @map("submission_id") @db.Uuid
+  data         Bytes
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@map("submission_files")
 }
