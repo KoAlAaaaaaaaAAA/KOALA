@@ -281,3 +281,153 @@ export function restoreEditions(): Promise<void> {
     rmSync(SNAPSHOT_FILE);
   });
 }
+
+export interface StageScheduleSnapshot {
+  editionId: string;
+  stages: Array<{
+    kind: string;
+    startsAt: Date | null;
+    endsAt: Date | null;
+  }>;
+}
+
+/**
+ * Ustawia daty etapów aktywnej edycji na potrzeby testów E2E zadań ucznia
+ * (etap otwarty, zamknięty i przyszły) i zwraca poprzedni stan do przywrócenia.
+ */
+export function setupActiveEditionStagesForTasks(): Promise<StageScheduleSnapshot> {
+  return withDb(async (db) => {
+    const editionRes = await db.query<{ id: string }>(
+      `SELECT id FROM editions WHERE status = 'ACTIVE' LIMIT 1`,
+    );
+    const editionId = editionRes.rows[0]?.id;
+    if (!editionId) throw new Error('Brak aktywnej edycji w bazie.');
+
+    const existing = await db.query<{
+      kind: string;
+      starts_at: Date | null;
+      ends_at: Date | null;
+    }>(
+      `SELECT kind, starts_at, ends_at FROM edition_stages WHERE edition_id = $1`,
+      [editionId],
+    );
+
+    const schedules: Array<{ kind: string; startOffset: string; endOffset: string }> = [
+      { kind: 'STAGE_I_SERIES_1', startOffset: '-1 day', endOffset: '7 days' },
+      { kind: 'STAGE_II', startOffset: '-10 days', endOffset: '-1 day' },
+      { kind: 'STAGE_III', startOffset: '7 days', endOffset: '14 days' },
+    ];
+
+    for (const s of schedules) {
+      await db.query(
+        `INSERT INTO edition_stages (id, edition_id, kind, starts_at, ends_at)
+         VALUES ($1, $2, $3::edition_stage_kind, now() + $4::interval, now() + $5::interval)
+         ON CONFLICT (edition_id, kind) DO UPDATE
+         SET starts_at = now() + $4::interval, ends_at = now() + $5::interval`,
+        [randomUUID(), editionId, s.kind, s.startOffset, s.endOffset],
+      );
+    }
+
+    return {
+      editionId,
+      stages: existing.rows.map((r) => ({
+        kind: r.kind,
+        startsAt: r.starts_at,
+        endsAt: r.ends_at,
+      })),
+    };
+  });
+}
+
+/** Przywraca daty etapów sprzed testu. */
+export function restoreStageSchedules(snapshot: StageScheduleSnapshot): Promise<void> {
+  return withDb(async (db) => {
+    for (const st of snapshot.stages) {
+      await db.query(
+        `UPDATE edition_stages SET starts_at = $3, ends_at = $4
+         WHERE edition_id = $1 AND kind = $2::edition_stage_kind`,
+        [snapshot.editionId, st.kind, st.startsAt, st.endsAt],
+      );
+    }
+  });
+}
+
+/** Tworzy zadanie w aktywnej edycji i zwraca jego ID. */
+export function createTaskInActiveEdition(opts: {
+  title: string;
+  content: string;
+  stageKind: 'STAGE_I_SERIES_1' | 'STAGE_I_SERIES_2' | 'STAGE_II' | 'STAGE_III';
+  categoryIndex?: number;
+  type?: 'OPEN' | 'SHORT_ANSWER';
+  maxPoints?: number;
+  answerKey?: string | null;
+}): Promise<string> {
+  return withDb(async (db) => {
+    const id = randomUUID();
+    const categoryName = CATEGORIES[opts.categoryIndex ?? 0].name;
+    const res = await db.query<{ id: string }>(
+      `INSERT INTO tasks (id, title, content, type, max_points, answer_key,
+                          edition_id, stage_id, category_id, updated_at)
+       SELECT $1, $2, $3, $4::task_type, $5, $6, e.id, s.id, c.id, now()
+       FROM editions e
+       JOIN edition_stages s ON s.edition_id = e.id AND s.kind = $7::edition_stage_kind
+       JOIN team_categories c ON c.name = $8
+       WHERE e.status = 'ACTIVE'
+       RETURNING id`,
+      [
+        id,
+        opts.title,
+        opts.content,
+        opts.type ?? 'OPEN',
+        opts.maxPoints ?? 10,
+        opts.answerKey ?? null,
+        opts.stageKind,
+        categoryName,
+      ],
+    );
+    if (res.rowCount !== 1) {
+      throw new Error(`Nie udało się utworzyć zadania testowego (${opts.stageKind}).`);
+    }
+    return id;
+  });
+}
+
+/** Usuwa wskazane zadania testowe wraz z ich zgłoszeniami. */
+export function deleteTasksByIds(taskIds: string[]): Promise<void> {
+  if (taskIds.length === 0) return Promise.resolve();
+  return withDb(async (db) => {
+    await db.query('DELETE FROM submissions WHERE task_id = ANY($1::uuid[])', [taskIds]);
+    await db.query('DELETE FROM tasks WHERE id = ANY($1::uuid[])', [taskIds]);
+  });
+}
+
+/**
+ * Zakłada konto z dowolnymi rolami (np. JURY, ORGANIZER, ADMIN) w domenie E2E.
+ * Hasło konta to TEACHER_PASSWORD.
+ */
+export function createUserWithRoles(opts: {
+  email: string;
+  roles: Array<'TEACHER' | 'JURY' | 'ORGANIZER' | 'CONTENT_EDITOR' | 'ADMIN'>;
+  firstName?: string;
+  lastName?: string;
+}): Promise<string> {
+  return withDb(async (db) => {
+    const id = randomUUID();
+    const primaryRole = opts.roles[0];
+    await db.query(
+      `INSERT INTO users (id, email, password_hash, role, roles, first_name, last_name,
+                          email_verified_at, terms_accepted_at, updated_at)
+       VALUES ($1, $2, $3, $4::role, $5::role[], $6, $7, now(), now(), now())`,
+      [
+        id,
+        opts.email,
+        TEACHER_PASSWORD_HASH,
+        primaryRole,
+        opts.roles,
+        opts.firstName ?? 'Jan',
+        opts.lastName ?? 'Testowy',
+      ],
+    );
+    return id;
+  });
+}
