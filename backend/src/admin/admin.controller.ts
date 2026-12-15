@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -22,6 +23,7 @@ import {
   type AdminTeacherRow,
   type AdminTeamRow,
   type AdminUserDetails,
+  type AdminUserListItem,
   AdminService,
   type Paginated,
   UserNotFoundException,
@@ -31,6 +33,8 @@ import {
   ListSchoolsQueryDto,
   ListTeachersQueryDto,
   ListTeamsQueryDto,
+  ListUsersQueryDto,
+  UpdateUserRolesDto,
 } from './dto/admin.dto.js';
 
 /** Niepoprawne id w ścieżce traktujemy jak nieistniejące konto (404). */
@@ -82,10 +86,31 @@ export class AdminController {
     return this.admin.listTeams(query);
   }
 
+  /** GET /api/admin/users?page&pageSize&search&role&status&sort (KOALA-148) */
+  @Get('users')
+  users(
+    @Query() query: ListUsersQueryDto,
+  ): Promise<Paginated<AdminUserListItem>> {
+    return this.admin.listUsers(query);
+  }
+
   /** GET /api/admin/users/:id – szczegóły konta (nauczyciel, uczeń, inne role). */
   @Get('users/:id')
   user(@Param('id', UserIdPipe) id: string): Promise<AdminUserDetails> {
     return this.admin.getUser(id);
+  }
+
+  /**
+   * PATCH /api/admin/users/:id/roles – `{ roles: Role[] }` (KOALA-149).
+   * Odebranie sobie roli ADMIN – 403 CANNOT_REMOVE_OWN_ADMIN.
+   */
+  @Patch('users/:id/roles')
+  updateRoles(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', UserIdPipe) id: string,
+    @Body() dto: UpdateUserRolesDto,
+  ): Promise<AdminUserDetails> {
+    return this.admin.updateRoles(admin.sub, id, dto.roles);
   }
 
   /** POST /api/admin/users/:id/deactivate – `{ reason? }`, blokuje konto. */

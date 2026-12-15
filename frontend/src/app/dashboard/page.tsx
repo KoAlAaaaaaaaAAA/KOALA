@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { logoutTeacher } from "@/lib/auth-client";
+import { getDefaultDashboardForUser, hasAnyRole } from "@/lib/rbac";
 import styles from "./page.module.css";
 
 type Teacher = {
@@ -11,6 +12,7 @@ type Teacher = {
   lastName?: string;
   email: string;
   role?: string;
+  roles?: string[];
 };
 
 export default function DashboardPage() {
@@ -51,20 +53,10 @@ export default function DashboardPage() {
         }
 
         const data = await response.json();
-        const user = data.user ?? data;
+        const user: Teacher = data.user ?? data;
 
-        if (user?.role === "ADMIN") {
-          router.replace("/admin");
-          return;
-        }
-
-        if (user?.role === "ORGANIZER") {
-          router.replace("/organizer");
-          return;
-        }
-
-        if (user?.role === "CONTENT_EDITOR") {
-          router.replace("/organizer/tasks");
+        if (!hasAnyRole(user, ["TEACHER"])) {
+          router.replace(getDefaultDashboardForUser(user));
           return;
         }
 

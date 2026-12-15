@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as admin from '@/app/api/admin/[[...path]]/route';
 import * as passwordReset from '@/app/api/password-reset/[action]/route';
 import * as student from '@/app/api/student/[action]/route';
+import * as studentTasks from '@/app/api/student/tasks/[[...path]]/route';
 import * as teams from '@/app/api/teams/[[...path]]/route';
 import { jsonResponse, mockFetch } from '../helpers';
 
@@ -70,6 +71,22 @@ describe('/api/admin – proxy panelu administratora', () => {
     expect(fetch.mock.calls[0][0]).toBe(`${API}/admin/teams?search=ala&editionId=none`);
   });
 
+  it('pozwala na pobranie listy użytkowników i edycję ról', async () => {
+    const fetch = mockFetch(jsonResponse({ items: [] }), jsonResponse({}));
+    await admin.GET(
+      request('GET', '/api/admin/users?role=ORGANIZER&search=jan', ADMIN),
+      path('users'),
+    );
+    await admin.PATCH(
+      request('PATCH', '/api/admin/users/u1/roles', ADMIN, { roles: ['ORGANIZER'] }),
+      path('users', 'u1', 'roles'),
+    );
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual([
+      `${API}/admin/users?role=ORGANIZER&search=jan`,
+      `${API}/admin/users/u1/roles`,
+    ]);
+  });
+
   it('pozwala na dezaktywację i przywrócenie konta', async () => {
     const fetch = mockFetch(jsonResponse({}), jsonResponse({}));
     await admin.POST(request('POST', '/api/admin/users/u1/deactivate', ADMIN, {}), path('users', 'u1', 'deactivate'));
@@ -81,7 +98,7 @@ describe('/api/admin – proxy panelu administratora', () => {
   });
 
   it.each([
-    ['GET', ['users']],
+    ['POST', ['users']],
     ['POST', ['teams']],
     ['POST', ['users', 'u1', 'delete']],
     ['GET', ['inne']],
@@ -161,5 +178,54 @@ describe('/api/password-reset', () => {
   it('inne akcje to 404', async () => {
     mockFetch();
     expect((await passwordReset.POST(request('POST', '/api/password-reset/x', undefined, {}), action('x'))).status).toBe(404);
+  });
+});
+
+describe('/api/student/tasks – zadania i wysyłki ucznia', () => {
+  const STUDENT = 'koala_student_token=jwt-s';
+
+  it('przekazuje listę, szczegóły i historię wysyłek z tokenem ucznia', async () => {
+    const fetch = mockFetch(
+      jsonResponse({ items: [] }),
+      jsonResponse({ id: 't1' }),
+      jsonResponse([]),
+    );
+
+    expect(
+      (await studentTasks.GET(request('GET', '/api/student/tasks?limit=50', STUDENT), path())).status,
+    ).toBe(200);
+    expect(
+      (await studentTasks.GET(request('GET', '/api/student/tasks/t1', STUDENT), path('t1'))).status,
+    ).toBe(200);
+    expect(
+      (
+        await studentTasks.GET(
+          request('GET', '/api/student/tasks/t1/submissions', STUDENT),
+          path('t1', 'submissions'),
+        )
+      ).status,
+    ).toBe(200);
+
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual([
+      `${API}/tasks?limit=50`,
+      `${API}/tasks/t1`,
+      `${API}/tasks/t1/submissions`,
+    ]);
+  });
+
+  it('bez sesji ucznia zwraca 401', async () => {
+    const fetch = mockFetch();
+    expect(
+      (await studentTasks.GET(request('GET', '/api/student/tasks'), path())).status,
+    ).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('blokuje niedozwolone operacje (404)', async () => {
+    const fetch = mockFetch();
+    expect(
+      (await studentTasks.POST(request('POST', '/api/student/tasks', STUDENT, {}), path())).status,
+    ).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

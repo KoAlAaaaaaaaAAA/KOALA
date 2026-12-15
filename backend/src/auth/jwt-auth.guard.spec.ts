@@ -114,9 +114,39 @@ describe('JwtAuthGuard', () => {
     expect(request.user).toEqual({
       sub: 'user-1',
       role: Role.ORGANIZER,
+      roles: [Role.ORGANIZER],
       email: 'anna@example.com',
       login: null,
     });
+  });
+
+  it('konto z kilkoma rolami ma dostęp do endpointów każdej z nich (KOALA-150)', async () => {
+    const { guard, context, request } = setup({
+      authorization: 'Bearer ok',
+      account: {
+        ...activeAccount,
+        role: Role.JURY,
+        roles: [Role.JURY, Role.TEACHER],
+      },
+      metadata: { [ROLES_KEY]: [Role.TEACHER] },
+    });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.user.roles).toEqual([Role.JURY, Role.TEACHER]);
+  });
+
+  it('brak żadnej z wymaganych ról → 403', async () => {
+    const { guard, context } = setup({
+      authorization: 'Bearer ok',
+      account: {
+        ...activeAccount,
+        role: Role.JURY,
+        roles: [Role.JURY, Role.TEACHER],
+      },
+      metadata: { [ROLES_KEY]: [Role.ADMIN, Role.ORGANIZER] },
+    });
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('hasło jednorazowe blokuje endpointy bez @AllowPendingPasswordChange', async () => {

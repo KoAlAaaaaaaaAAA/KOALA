@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { apiJson } from "@/lib/koala-client";
-import type { AdminUserDetails } from "@/lib/koala-types";
+import type {
+  AdminUserDetails,
+  AdminUserListItem,
+} from "@/lib/koala-types";
+import { getUserRoles, type UserRole } from "@/lib/rbac";
 import {
   accountStatusLabel,
   editionLabel,
@@ -19,6 +23,7 @@ type ParticipantDrawerProps = {
   onClose: () => void;
   onSelectUser: (userId: string) => void;
   onFilterTeacherTeams: (teacherId: string, teacherName: string) => void;
+  onEditRoles?: (user: AdminUserListItem) => void;
   onUserUpdated: () => void;
 };
 
@@ -33,6 +38,7 @@ export function ParticipantDrawer(props: ParticipantDrawerProps) {
       onClose={props.onClose}
       onSelectUser={props.onSelectUser}
       onFilterTeacherTeams={props.onFilterTeacherTeams}
+      onEditRoles={props.onEditRoles}
       onUserUpdated={props.onUserUpdated}
     />
   );
@@ -48,6 +54,7 @@ function ParticipantDrawerContent({
   onClose,
   onSelectUser,
   onFilterTeacherTeams,
+  onEditRoles,
   onUserUpdated,
 }: ContentProps) {
   const [details, setDetails] = useState<AdminUserDetails | null>(null);
@@ -225,9 +232,11 @@ function ParticipantDrawerContent({
           {details && !loading && (
             <>
               <div className={styles.badgeRow}>
-                <span className={styles.rolePill}>
-                  {roleLabel(details.role)}
-                </span>
+                {getUserRoles(details).map((role) => (
+                  <span key={role} className={styles.rolePill}>
+                    {roleLabel(role)}
+                  </span>
+                ))}
                 <span
                   className={`${styles.statusBadge} ${
                     details.status === "ACTIVE"
@@ -239,6 +248,28 @@ function ParticipantDrawerContent({
                 >
                   {accountStatusLabel(details.status)}
                 </span>
+                {onEditRoles && details.role !== "STUDENT" && (
+                  <button
+                    type="button"
+                    className={styles.smallButton}
+                    onClick={() => {
+                      const roles = getUserRoles(details);
+                      onEditRoles({
+                        id: details.id,
+                        firstName: details.firstName,
+                        lastName: details.lastName,
+                        email: details.email,
+                        login: details.login,
+                        role: (roles[0] ?? details.role) as UserRole,
+                        roles,
+                        status: details.status,
+                        createdAt: details.createdAt,
+                      });
+                    }}
+                  >
+                    Edytuj role
+                  </button>
+                )}
               </div>
 
               {details.status === "DEACTIVATED" && (

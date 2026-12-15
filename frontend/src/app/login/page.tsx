@@ -9,6 +9,7 @@ import {
   loginTeacher,
   resendVerificationEmail,
 } from '@/lib/auth-client';
+import { getDefaultDashboardForUser } from '@/lib/rbac';
 
 const DEACTIVATED_MESSAGE =
   'Konto zostało dezaktywowane przez administratora. Skontaktuj się z organizatorem konkursu.';
@@ -63,15 +64,9 @@ function LoginContent() {
         password,
       });
 
-      const role = result?.user?.role;
-      const target =
-        role === 'ADMIN'
-          ? '/admin'
-          : role === 'ORGANIZER'
-            ? '/organizer'
-            : role === 'CONTENT_EDITOR'
-              ? '/organizer/tasks'
-              : '/dashboard';
+      const target = getDefaultDashboardForUser(
+        result?.user as { role?: string; roles?: string[] } | undefined,
+      );
       router.replace(target);
       router.refresh();
     } catch (err) {

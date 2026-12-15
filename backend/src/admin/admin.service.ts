@@ -7,10 +7,12 @@ import {
 } from '@nestjs/common';
 import { EditionStatus, Prisma, Role } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { primaryRole, sortRoles } from '../auth/role-priority.js';
 import type {
   ListSchoolsQueryDto,
   ListTeachersQueryDto,
   ListTeamsQueryDto,
+  ListUsersQueryDto,
   PaginationQueryDto,
   TeacherStatus,
 } from './dto/admin.dto.js';
@@ -114,6 +116,8 @@ export interface AdminTeamRow {
 export interface AdminUserDetails {
   id: string;
   role: Role;
+  /** Wszystkie role konta (KOALA-149); `role` to rola główna. */
+  roles: Role[];
   firstName: string;
   lastName: string;
   email: string | null;
@@ -141,6 +145,21 @@ export interface AdminUserDetails {
       email: string | null;
     };
   } | null;
+}
+
+/** Wiersz tabeli „Zarządzanie użytkownikami” (KOALA-148). */
+export interface AdminUserListItem {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  login: string | null;
+  role: Role;
+  roles: Role[];
+  status: AccountStatus;
+  emailVerifiedAt: Date | null;
+  deactivatedAt: Date | null;
+  createdAt: Date;
 }
 
 export interface AdminCategoryView {
@@ -439,6 +458,65 @@ export class AdminService {
     return paginated(teams.map(toTeamRow), total, query);
   }
 
+  /**
+   * Wszystkie konta w systemie (KOALA-148) z filtrem roli i stanu konta.
+   * Szukanie obejmuje imię, nazwisko, e-mail i login ucznia.
+   */
+  async listUsers(
+    query: ListUsersQueryDto,
+  ): Promise<Paginated<AdminUserListItem>> {
+    const and: Prisma.UserWhereInput[] = [];
+    if (query.role) and.push({ roles: { has: query.role } });
+    if (query.status) and.push(userStatusWhere(query.status));
+    for (const term of searchTerms(query.search)) {
+      and.push({
+        OR: [
+          { firstName: insensitive(term) },
+          { lastName: insensitive(term) },
+          { email: insensitive(term) },
+          { login: insensitive(term) },
+        ],
+      });
+    }
+    const where: Prisma.UserWhereInput = { AND: and };
+    const orderBy: Prisma.UserOrderByWithRelationInput[] =
+      query.sort === 'name'
+        ? [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }]
+        : [{ createdAt: 'desc' }, { id: 'asc' }];
+    const { skip, take } = pageWindow(query);
+
+    const [total, users] = await this.prisma.$transaction([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          login: true,
+          role: true,
+          roles: true,
+          emailVerifiedAt: true,
+          deactivatedAt: true,
+          createdAt: true,
+        },
+        orderBy,
+        skip,
+        take,
+      }),
+    ]);
+    return paginated(
+      users.map((user) => ({
+        ...user,
+        roles: sortRoles(user.roles),
+        status: accountStatus(user),
+      })),
+      total,
+      query,
+    );
+  }
+
   /** Szczegóły dowolnego konta (np. po kliknięciu w wiersz tabeli). */
   async getUser(id: string): Promise<AdminUserDetails> {
     const user = await this.prisma.user.findUnique({
@@ -446,6 +524,7 @@ export class AdminService {
       select: {
         id: true,
         role: true,
+        roles: true,
         firstName: true,
         lastName: true,
         email: true,
@@ -485,6 +564,7 @@ export class AdminService {
     return {
       id: user.id,
       role: user.role,
+      roles: sortRoles(user.roles),
       firstName: user.firstName,
       lastName: user.lastName,
       email: user.email,
@@ -571,16 +651,58 @@ export class AdminService {
     return this.getUser(userId);
   }
 
-  /** Konto, którym administrator może zarządzać (nie inny administrator). */
-  private async findManageableUser(userId: string) {
+  /**
+   * Nadawanie i odbieranie ról (KOALA-149). `roles` to pełna nowa lista;
+   * rolą główną zostaje najważniejsza z nich. Administrator nie może odebrać
+   * sobie roli ADMIN, a rolą ucznia zarządzają tylko drużyny.
+   */
+  async updateRoles(
+    adminId: string,
+    userId: string,
+    roles: Role[],
+  ): Promise<AdminUserDetails> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, role: true, deactivatedAt: true },
+      select: { id: true, role: true },
     });
     if (!user) {
       throw new UserNotFoundException();
     }
-    if (user.role === Role.ADMIN) {
+    if (user.role === Role.STUDENT) {
+      throw new BadRequestException(
+        'Ról konta ucznia nie można zmieniać – konta uczniów zakłada opiekun drużyny.',
+      );
+    }
+    if (roles.includes(Role.STUDENT)) {
+      throw new BadRequestException(
+        'Roli Uczeń nie można nadać – konta uczniów zakłada opiekun drużyny.',
+      );
+    }
+    if (adminId === userId && !roles.includes(Role.ADMIN)) {
+      throw new ForbiddenException({
+        message: 'Nie możesz odebrać sobie własnych uprawnień administratora.',
+        code: 'CANNOT_REMOVE_OWN_ADMIN',
+      });
+    }
+
+    const sorted = sortRoles(roles);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { role: primaryRole(sorted), roles: sorted },
+    });
+    return this.getUser(userId);
+  }
+
+  /** Konto, którym administrator może zarządzać (nie inny administrator). */
+  private async findManageableUser(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, roles: true, deactivatedAt: true },
+    });
+    if (!user) {
+      throw new UserNotFoundException();
+    }
+    if (user.roles.includes(Role.ADMIN)) {
       throw new ForbiddenException(
         'Kont administratorów nie można dezaktywować z panelu.',
       );
@@ -627,6 +749,28 @@ function accountStatusWhere(status: AccountStatus): Prisma.UserWhereInput {
       return { deactivatedAt: null, emailVerifiedAt: null };
     case 'ACTIVE':
       return { deactivatedAt: null, emailVerifiedAt: { not: null } };
+  }
+}
+
+/**
+ * Stan konta dowolnej roli – jak `accountStatus`: uczeń bez e-maila nigdy
+ * nie jest UNVERIFIED (KOALA-148).
+ */
+function userStatusWhere(status: AccountStatus): Prisma.UserWhereInput {
+  switch (status) {
+    case 'DEACTIVATED':
+      return { deactivatedAt: { not: null } };
+    case 'UNVERIFIED':
+      return {
+        deactivatedAt: null,
+        emailVerifiedAt: null,
+        role: { not: Role.STUDENT },
+      };
+    case 'ACTIVE':
+      return {
+        deactivatedAt: null,
+        OR: [{ emailVerifiedAt: { not: null } }, { role: Role.STUDENT }],
+      };
   }
 }
 

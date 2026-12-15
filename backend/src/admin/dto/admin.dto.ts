@@ -1,5 +1,10 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
+  IsEnum,
   IsIn,
   IsInt,
   IsOptional,
@@ -10,6 +15,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { Role } from '../../generated/prisma/client.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -129,6 +135,29 @@ export class ListTeamsQueryDto extends PaginationQueryDto {
   sort: SortOption = 'name';
 }
 
+/** GET /api/admin/users – wszystkie konta w systemie (KOALA-148). */
+export class ListUsersQueryDto extends PaginationQueryDto {
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsEnum(Role, {
+    message: `Rola musi być jedną z: ${Object.values(Role).join(', ')}.`,
+  })
+  role?: Role;
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsIn(TEACHER_STATUSES, {
+    message: `Status musi być jednym z: ${TEACHER_STATUSES.join(', ')}.`,
+  })
+  status?: TeacherStatus;
+
+  @IsOptional()
+  @IsIn(SORT_OPTIONS, {
+    message: `Sortowanie musi być jednym z: ${SORT_OPTIONS.join(', ')}.`,
+  })
+  sort: SortOption = 'name';
+}
+
 /** POST /api/admin/users/:id/deactivate */
 export class DeactivateUserDto {
   @IsOptional()
@@ -138,3 +167,18 @@ export class DeactivateUserDto {
   reason?: string;
 }
 
+
+/** PATCH /api/admin/users/:id/roles – pełna lista ról konta (KOALA-149). */
+export class UpdateUserRolesDto {
+  @IsArray({ message: 'Role muszą być listą.' })
+  @ArrayNotEmpty({
+    message: 'Użytkownik musi mieć przypisaną co najmniej jedną rolę.',
+  })
+  @ArrayUnique({ message: 'Role nie mogą się powtarzać.' })
+  @ArrayMaxSize(Object.values(Role).length)
+  @IsEnum(Role, {
+    each: true,
+    message: `Każda rola musi być jedną z: ${Object.values(Role).join(', ')}.`,
+  })
+  roles: Role[];
+}
