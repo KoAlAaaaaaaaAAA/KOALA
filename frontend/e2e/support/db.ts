@@ -300,17 +300,42 @@ export function setupActiveEditionStagesForTasks(): Promise<StageScheduleSnapsho
     const editionRes = await db.query<{ id: string }>(
       `SELECT id FROM editions WHERE status = 'ACTIVE' LIMIT 1`,
     );
-    const editionId = editionRes.rows[0]?.id;
-    if (!editionId) throw new Error('Brak aktywnej edycji w bazie.');
+    let editionId = editionRes.rows[0]?.id;
+    let isNewE2eEdition = false;
 
-    const existing = await db.query<{
-      kind: string;
-      starts_at: Date | null;
-      ends_at: Date | null;
-    }>(
-      `SELECT kind, starts_at, ends_at FROM edition_stages WHERE edition_id = $1`,
-      [editionId],
-    );
+    // Na CI świeża baza po seedBaseData() nie ma jeszcze aktywnej edycji –
+    // tworzymy tymczasową edycję z prefiksem E2E_, którą globalTeardown usunie.
+    if (!editionId) {
+      const inserted = await db.query<{ id: string }>(
+        `INSERT INTO editions (id, name, status, registration_starts_at,
+                               registration_ends_at, ends_at, activated_at, updated_at)
+         VALUES ($1, $2, 'ACTIVE'::edition_status, '2026-09-01T00:00:00.000Z',
+                 '2027-10-20T00:00:00.000Z', '2027-04-30T00:00:00.000Z', now(), now())
+         ON CONFLICT DO NOTHING
+         RETURNING id`,
+        [randomUUID(), `${E2E_EDITION_PREFIX}Aktywna Edycja ${Date.now()}`],
+      );
+      editionId =
+        inserted.rows[0]?.id ??
+        (
+          await db.query<{ id: string }>(
+            `SELECT id FROM editions WHERE status = 'ACTIVE' LIMIT 1`,
+          )
+        ).rows[0]?.id;
+      if (!editionId) throw new Error('Nie udało się utworzyć aktywnej edycji testowej.');
+      isNewE2eEdition = true;
+    }
+
+    const existing = isNewE2eEdition
+      ? { rows: [] }
+      : await db.query<{
+          kind: string;
+          starts_at: Date | null;
+          ends_at: Date | null;
+        }>(
+          `SELECT kind, starts_at, ends_at FROM edition_stages WHERE edition_id = $1`,
+          [editionId],
+        );
 
     const schedules: Array<{ kind: string; startOffset: string; endOffset: string }> = [
       { kind: 'STAGE_I_SERIES_1', startOffset: '-1 day', endOffset: '7 days' },
